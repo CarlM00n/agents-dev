@@ -313,7 +313,7 @@ Verificado con `npm test` y con QA y Ciberseguridad (decisiones y Antigravity si
 
 Límites conocidos (bajos): apagar la opción con dos copias trabajando puede cerrar ambas; una tarea creada después del lanzamiento puede dejar la primera en «Revísala».
 
-Verificado con `npm test`, QA y Ciberseguridad con eventos simulados. **No** probado con Claude Code real. Pruebas automáticas en GitHub (Linux): fallaron en el primer push y la causa aún no está confirmada.
+Verificado con `npm test`, QA y Ciberseguridad con eventos simulados. **No** probado con Claude Code real. Pruebas automáticas en GitHub (Linux): en verde tras corregir la prueba del TOML de Codex.
 
 ## Pendiente
 
