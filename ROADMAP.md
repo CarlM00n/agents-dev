@@ -294,7 +294,7 @@ Estado: correcciones a raíz de que QA probó el zip como lo haría una persona 
 - La vista 3D es pequeña a ~725 px con el panel debajo.
 - Un clic en ▶ Demo no arrancó una vez en la prueba de QA (no se reprodujo).
 
-## Sin versión aún — HECHO
+## 0.14.0 — HECHO
 
 - Texto opcional al Aceptar, Devolver o Rechazar una decisión.
 - Antigravity experimental, solo observa (`node scripts/antigravity.js conectar`).
@@ -305,7 +305,7 @@ Verificado con `npm test` y con QA y Ciberseguridad (decisiones y Antigravity si
 
 - Pendiente: copias temporales de un subagente en paralelo (planificado) y la llave para la página (riesgo local conocido).
 
-## Copias en paralelo — HECHO (sin versión aún)
+## 0.14.0: copias en paralelo — HECHO
 
 - Opción apagada por defecto: sugiere a Claude un «Clon» para tareas pendientes independientes del mismo puesto (máximo original más uno).
 - Cada tarea queda atada a su instancia; sin aviso de fin no pasa a Hecho.
