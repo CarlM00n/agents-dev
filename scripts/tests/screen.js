@@ -5,6 +5,7 @@
 // depuración que elige el sistema (nunca se engancha a un Chrome viejo), espera a que cargue la página, reintenta clics sensibles y,
 // al cerrar, mata Chrome y su grupo y comprueba que no quedó ningún proceso ni puerto abierto.
 const { spawnSync } = require('child_process');
+const CDP_MS = Number(process.env.OFFICE_CDP_MS) || 60000; // tope de cada orden a Chrome: sin él, un Chrome atascado colgaba las pruebas
 
 module.exports = (T, CHROME) => {
   const { assert, fs, os, path, spawn, wait, stopSrv, portFree } = T;
@@ -26,7 +27,7 @@ module.exports = (T, CHROME) => {
     const t0 = Date.now(); let up = false;
     while (Date.now() - t0 < 30000 && !up) {
       if (srv.exitCode !== null || srv.signalCode) assert.fail(`el servidor de la prueba salió (código ${srv.exitCode}) en el puerto ${port}: ${err.trim()}`);
-      try { up = (await fetch(`http://127.0.0.1:${port}/api/state`)).ok; } catch { await wait(100); }
+      try { up = (await fetch(`http://127.0.0.1:${port}/api/state`, { signal: AbortSignal.timeout(5000) })).ok; } catch { await wait(100); }
     }
     assert.ok(up, `el servidor de la prueba no respondió en 30 s (puerto ${port})`);
     assert.ok(srv.exitCode === null && !srv.signalCode, `el servidor de la prueba murió justo al arrancar (puerto ${port}): ${err.trim()}`);
@@ -37,16 +38,24 @@ module.exports = (T, CHROME) => {
   // `slow`: archivo que se entrega con 1,5 s de retraso (para provocar carreras de carga sin depender de la suerte)
   const browser = async (url, width, { slow } = {}) => {
     const profile = mk('ao-c25c-');
-    const ch = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore', detached: true });
+    const ch = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--password-store=basic', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore', detached: true });
     chromes.push({ ch, profile });
     const portFile = path.join(profile, 'DevToolsActivePort'); let dbg = 0;
     assert.ok(await untilFn(() => { try { dbg = +fs.readFileSync(portFile, 'utf8').split('\n')[0]; return dbg > 0; } catch { return false; } }, 30000), 'Chrome sin cabeza no publicó su puerto de depuración');
     let targets;
-    assert.ok(await untilFn(async () => { try { const t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); if (t.some((x) => x.type === 'page')) { targets = t; return true; } } catch { /* aún no */ } return false; }, 30000), 'Chrome sin cabeza arrancó');
-    const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('no se pudo conectar con Chrome (CDP)')); });
+    assert.ok(await untilFn(async () => { try { const t = await (await fetch(`http://127.0.0.1:${dbg}/json`, { signal: AbortSignal.timeout(5000) })).json(); if (t.some((x) => x.type === 'page')) { targets = t; return true; } } catch { /* aún no */ } return false; }, 30000), 'Chrome sin cabeza arrancó');
+    const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r, j) => {
+      const t = setTimeout(() => j(new Error(`Chrome sin cabeza no aceptó la conexión (CDP) en ${CDP_MS / 1000} s`)), CDP_MS);
+      ws.onopen = () => { clearTimeout(t); r(); }; ws.onerror = () => { clearTimeout(t); j(new Error('no se pudo conectar con Chrome (CDP)')); };
+    });
     let id = 0, loads = 0; const pend = new Map(), errors = [];
-    ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } if (d.method === 'Page.loadEventFired') loads++; if (d.method === 'Fetch.requestPaused') setTimeout(() => send('Fetch.continueRequest', { requestId: d.params.requestId }), 1500); if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(((x.exception || {}).description || x.text || '')); } };
-    const send = (method, params) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+    ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } if (d.method === 'Page.loadEventFired') loads++; if (d.method === 'Fetch.requestPaused') setTimeout(() => send('Fetch.continueRequest', { requestId: d.params.requestId }).catch(() => {}), 1500); if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(((x.exception || {}).description || x.text || '')); } };
+    const send = (method, params) => new Promise((r, j) => {
+      const i = ++id;
+      const t = setTimeout(() => { pend.delete(i); j(new Error(`Chrome sin cabeza no respondió a ${method} en ${CDP_MS / 1000} s (la prueba se detiene y cierra sus procesos)`)); }, CDP_MS);
+      pend.set(i, (d) => { clearTimeout(t); r(d); });
+      ws.send(JSON.stringify({ id: i, method, params }));
+    });
     const ev = async (expr) => { const r = (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result; return r && r.result && r.result.value; }; // sin `result` si la página se está recargando
     const until = (expr, ms = 25000) => untilFn(() => ev(expr), Math.max(ms, 20000)); // plazo mínimo 20 s: en un equipo cargado Chrome tarda
     const loaded = async (n) => { assert.ok(await untilFn(() => loads >= n, 30000), 'la página no terminó de cargar (load) en 30 s'); };
@@ -91,7 +100,7 @@ module.exports = (T, CHROME) => {
     for (const p of procs) { if (p.exitCode === null && !p.signalCode) { try { await stopSrv(p, p.__port); } catch { /* ya cerrado */ } } }
     for (const c of chromes) if (!(await untilFn(() => !leftovers(c.profile).length, 6000))) problems.push('quedó Chrome sin cabeza (' + c.profile + ')');
     for (const p of procs) { if (p.exitCode === null && !p.signalCode) problems.push('quedó un servidor de prueba vivo (puerto ' + p.__port + ')'); else if (!(await untilFn(() => portFree(p.__port), 6000))) problems.push('el puerto ' + p.__port + ' sigue abierto'); }
-    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // Linux: Chrome puede tardar en soltar su perfil
     return problems;
   };
   return { boot, browser, stop, cleanup };

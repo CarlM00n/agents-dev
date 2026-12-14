@@ -72,6 +72,7 @@ module.exports = function (req, res, url, m, p, body) {
     if (typeof body.autopilot === 'boolean') S.settings.autopilot = body.autopilot;
     if (typeof body.autoRoute === 'boolean') S.settings.autoRoute = body.autoRoute;
     if (typeof body.ecoMode === 'boolean') S.settings.ecoMode = body.ecoMode;
+    if (typeof body.parallelCopies === 'boolean') S.settings.parallelCopies = body.parallelCopies;
     if (typeof body.chatTasks === 'boolean') S.settings.chatTasks = body.chatTasks;
     if (typeof body.compactHints === 'boolean') S.settings.compactHints = body.compactHints;
     if (lbn !== undefined) S.settings.longChatBytes = lbn;
@@ -79,7 +80,7 @@ module.exports = function (req, res, url, m, p, body) {
     save('settings.json', S.settings);
     if (body.provider !== undefined) exp = prov.afterChange(prevProv); // equipo creado sin IA (o con error): se reintenta sin duplicar
     scheduleBroadcast();
-    return send(res, 200, { ok: true, autopilot: S.settings.autopilot, provider: prov.providerOf(), providerChosen: !!S.settings.providerChosen, ...(exp ? { export: exp, ...prov.exportFields(exp) } : {}) });
+    return send(res, 200, { ok: true, autopilot: S.settings.autopilot, parallelCopies: !!S.settings.parallelCopies, provider: prov.providerOf(), providerChosen: !!S.settings.providerChosen, ...(exp ? { export: exp, ...prov.exportFields(exp) } : {}) });
   }
   // Manual (README) dentro de la app
   if (m === 'GET' && p === '/api/readme') {

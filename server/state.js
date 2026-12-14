@@ -21,6 +21,7 @@ const S = {
   agents: new Map(),
   flow: { findings: [], conts: [], reports: [] },
   doneLog: [],
+  edits: [], fileWarnings: [], // qué instancia editó qué archivo (solo en memoria)
   clients: new Set(), // conexiones SSE abiertas
   openByKey: new Map(),
   bTimer: null,

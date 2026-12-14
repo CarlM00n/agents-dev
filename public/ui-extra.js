@@ -22,6 +22,7 @@
     $('#btnDemoClear').hidden = !S.agents.some((a) => a.source === 'demo');
     const cs = $('#ctxState'); if (cs && S.settings) cs.textContent = S.settings.ctxSaved ? (S.settings.ctxAuto ? ' ✔ Guardado · se mantiene al día' : ' ✔ Guardado · actualización apagada') : '';
     renderDue();
+    renderParallel();
     if (!$('#tab-board').hidden) renderTasks();
     if (!$('#tab-reports').hidden) renderReports();
     const now = Date.now();

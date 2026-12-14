@@ -12,8 +12,8 @@ const { list3, plainText, plural } = require('./utils');
 // ------------------------------------------------------------ flujo de calidad: QA → Scrum/PO → dev-fixer → QA
 // Todas las tareas terminan en «Hecho». Solo pasan por «Tu decisión» las que de verdad necesitan una decisión humana.
 // "Editó 3 archivos (a.ts, b.ts y c.ts), ejecutó 2 comandos…" a partir de lo que hizo desde `since`
-function actionsSummary(key, since) {
-  const mine = S.events.filter((e) => e.t >= since && e.type === 'tool' && String(e.key || e.agent).toLowerCase() === String(key).toLowerCase());
+function actionsSummary(key, since, inst) { // con instancia atada, solo cuenta lo que hizo ELLA (no su copia)
+  const mine = S.events.filter((e) => e.t >= since && e.type === 'tool' && (inst ? e.agentId === inst : String(e.key || e.agent).toLowerCase() === String(key).toLowerCase()));
   if (!mine.length) return '';
   const files = [...new Set(mine.filter((e) => EDIT_TOOLS.has(e.tool) && e.detail).map((e) => e.detail))];
   const reads = mine.filter((e) => e.tool === 'Read').length, cmds = mine.filter((e) => e.tool === 'Bash').length;
@@ -51,7 +51,7 @@ function changedCode(t) {
   if (!t.startedAt) return false;
   const key = String(t.key).toLowerCase(), sid = t.deliveredTo;
   return S.events.some((e) => e.t >= t.startedAt && e.type === 'tool' && EDIT_TOOLS.has(e.tool)
-    && (String(e.key || e.agent).toLowerCase() === key || (sid && (e.agentId === sid || String(e.agentId).startsWith(sid + ':')))));
+    && (t.inst ? e.agentId === t.inst : String(e.key || e.agent).toLowerCase() === key || (sid && (e.agentId === sid || String(e.agentId).startsWith(sid + ':')))));
 }
 // Si el PO terminó su tarea sin entregar el plan (por ejemplo, corrigió él mismo), Agent Office arma las correcciones para el dev-fixer
 function autoPlan(cont, parent) {
@@ -117,7 +117,9 @@ function finishTasks(match, result) {
   let n = 0;
   for (const t of S.tasks) {
     if (t.status !== 'doing' || t.source === 'claude' || !match(t)) continue;
-    t.summary = summary; t.actions = actionsSummary(t.key, t.startedAt || now - 3600e3); t.updatedAt = now;
+    delete t.lost;
+    const who = t.inst && S.agents.get(t.inst); // emparejado sin confirmar: sus pasos podrían ser de otra instancia
+    t.summary = summary; t.actions = who && who.guess && !who.confirmed ? '' : actionsSummary(t.key, t.startedAt || now - 3600e3, t.inst); t.updatedAt = now;
     if (t.needsDecision) { delete t.reply; t.status = 'review'; t.reviewAt = now; t.decision = { status: 'pending', q: t.decisionQ || 'Revisa lo que hizo el agente y decide.' }; }
     else { t.status = 'done'; t.outcome = 'ok'; t.doneAt = now; done.push(t); }
     n++;

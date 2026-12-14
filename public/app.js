@@ -69,6 +69,16 @@ function fit() {
   cam.y = H / 2 - (y0 + y1) / 2 * cam.z;
 }
 
+// ---- copias en paralelo: el servidor ya manda el nombre con « Clon»; aquí solo se conserva al recortar y se marca con ⧉
+const CLONE_RE = / Clon( \d+)?$/;
+const baseName = (a, name) => (a.clone ? String(name).replace(CLONE_RE, '') : String(name));
+function shortName(a, max = 18) {
+  const n = String(a.alias || a.name);
+  if (!a.clone) return n.slice(0, max);
+  const sfx = (n.match(CLONE_RE) || [' Clon'])[0];
+  return '⧉ ' + baseName(a, n).slice(0, Math.max(4, max - sfx.length)) + sfx;
+}
+
 // ---- dibujo básico
 function poly(pts, fill, stroke, lw = 1) {
   ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
@@ -212,6 +222,7 @@ function drawAgent(a, t) {
     : a.status === 'idle' || a.status === 'offline' || a.status === 'done' ? 0 : Math.sin(t * 3 + a._phase) * 0.8 * cam.z;
   const y = p.y - bob;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 9 * s, 4.5 * s, 0, 0, 7); ctx.fill();
+  if (a.clone) { ctx.setLineDash([3, 3]); ctx.strokeStyle = '#e6ebf5'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * s, 5.5 * s, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   if (a.id === selAgent) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 13 * s, 6.5 * s, 0, 0, 7); ctx.stroke(); }
   ctx.fillStyle = shade(col, 0.7); rrect(p.x - 5 * s, y - 8 * s, 4 * s, 8 * s, 2 * s); ctx.fill(); rrect(p.x + 1 * s, y - 8 * s, 4 * s, 8 * s, 2 * s); ctx.fill();
   ctx.fillStyle = col; rrect(p.x - 7 * s, y - 24 * s, 14 * s, 18 * s, 5 * s); ctx.fill();
@@ -220,7 +231,7 @@ function drawAgent(a, t) {
   ctx.fillStyle = '#1f2937'; ctx.fillRect(p.x - 3 * s, y - 29.5 * s, 1.6 * s, 1.6 * s); ctx.fillRect(p.x + 1.4 * s, y - 29.5 * s, 1.6 * s, 1.6 * s);
   // las etiquetas se dibujan al final de todo, para que ningún escritorio las tape
   labels.push(() => {
-    pill((roleOf(a) && roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + (a.alias || a.name).slice(0, 18), p.x, p.y + 11 * cam.z, 'rgba(10,14,25,.82)', '#e6ebf5', 10 * cam.z);
+    pill((roleOf(a) && roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + shortName(a), p.x, p.y + 11 * cam.z, 'rgba(10,14,25,.82)', '#e6ebf5', 10 * cam.z);
     const txt = bubbleFor(a);
     if (txt) { const [, c] = STATUS[a.status] || STATUS.idle; pill(txt, p.x, y - 46 * s, 'rgba(255,255,255,.95)', shade(c, 0.45), 10.5 * cam.z); }
   });
@@ -426,13 +437,22 @@ function renderAgents(force) {
       <label>Puesto <select data-role="${esc(a.id)}"><option value="">(sin puesto)</option>${(S.config.roles || []).map((x) => `<option value="${esc(x.id)}" ${x.id === a.role ? 'selected' : ''}>${esc((x.emoji ? x.emoji + ' ' : '') + x.name)}</option>`).join('')}</select></label></div>
       <small title="${esc(a.cwd || '')}">${a.tools} acciones · origen: ${esc(a.source)}${a.subagentType ? ' · tipo: ' + esc(a.subagentType) : ''}</small>
       ${a.result ? `<small>📝 ${esc(a.result)}</small>` : ''}` : '';
-    return `<li class="agent ${sel ? 'sel' : ''}" data-id="${esc(a.id)}"><span class="dot" style="background:${color}"></span><div>
-      <b>${esc(a.alias || a.name)}${a.alias ? `<small class="real"> (${esc(a.name)})</small>` : ''}<span class="tag" style="background:${esc(safeHex(t.color))}">${esc(t.name)}</span>${a.kind === 'sub' ? '<span class="sub-badge">subagente</span>' : ''}${a.source === 'codex' ? '<span class="cx-badge" title="Este agente viene de Codex (ChatGPT)" aria-label="Agente de Codex">Codex</span>' : ''}${a.placeholder ? '<span class="sub-badge reg">registrado</span>' : ''}</b>
+    return `<li class="agent ${sel ? 'sel' : ''}${a.clone ? ' clone' : ''}" data-id="${esc(a.id)}"><span class="dot" style="background:${color}"></span><div>
+      <b>${esc(a.alias || a.name)}${a.alias ? `<small class="real"> (${esc(a.name)})</small>` : ''}<span class="tag" style="background:${esc(safeHex(t.color))}">${esc(t.name)}</span>${a.kind === 'sub' ? '<span class="sub-badge">subagente</span>' : ''}${a.clone ? '<span class="clone-badge" title="Copia que trabaja en paralelo con el original">⧉ copia</span>' : ''}${a.source === 'codex' ? '<span class="cx-badge" title="Este agente viene de Codex (ChatGPT)" aria-label="Agente de Codex">Codex</span>' : ''}${a.placeholder ? '<span class="sub-badge reg">registrado</span>' : ''}</b>
       ${roleOf(a) ? `<small class="role">${esc((roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + roleOf(a).name)}</small>` : ''}
       <small>${a.onBreak ? '🎉 En la sala de descanso' : label}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</small>
       ${a.task ? `<small>📌 ${esc(a.task)}</small>` : ''}${extra}</div></li>`;
   }).join('');
   renderDetail(true);
+}
+
+// Con dos instancias del mismo subagente, qué pendiente hace cada una (y cuál quedó sin aviso de fin)
+function instNote(t, a) {
+  if (t.status !== 'doing') return '';
+  if (t.lost) return ` <small class="lost-tag">⚠ ${t.unsure ? 'revísala' : 'sin aviso de fin'}</small>`;
+  const w = t.inst && S.agents.find((x) => x.id === t.inst);
+  if (!w || !(w.clone || a.clone)) return '';
+  return ` <small class="mut">· ${w.id === a.id ? 'la hace este' : 'la hace «' + esc(w.alias || w.name) + '»'}</small>`;
 }
 
 // ---- ficha del agente: qué hace ahora, checklist de pendientes y actividad reciente
@@ -499,7 +519,7 @@ function renderDetail(force) {
   detailLi.hidden = false;
   const k = taskKey(a);
   const mine = (S.tasks || []).filter((t) => t.key === k);
-  const key = JSON.stringify([a.id, a.status, a.tool, a.detail, a.task, a.result, a.regId, a.placeholder, mine, activity.id === a.id ? activity.events.length + ':' + (activity.events[0] || {}).t : '']);
+  const key = JSON.stringify([a.id, a.name, a.clone, a.status, a.tool, a.detail, a.task, a.result, a.regId, a.placeholder, mine, activity.id === a.id ? activity.events.length + ':' + (activity.events[0] || {}).t : '']);
   if (!force && key === detailKey) { loadActivity(a); return; }
   detailKey = key;
   const draft = detailLi.querySelector('#newTask') ? detailLi.querySelector('#newTask').value : '';
@@ -508,7 +528,7 @@ function renderDetail(force) {
   const order = { doing: 0, review: 1, todo: 2, done: 3 };
   const rows = [...mine].sort((p, q) => order[p.status] - order[q.status] || p.createdAt - q.createdAt).map((t) => `
     <div class="tk ${t.status}"><input type="checkbox" data-tdone="${esc(t.id)}" ${t.status === 'done' ? 'checked' : ''} title="Marcar hecho / pendiente">
-      <span class="tt">${esc(t.title)}</span>
+      <span class="tt">${esc(t.title)}${instNote(t, a)}</span>
       <button class="chip st-${t.status}" data-tcycle="${esc(t.id)}" title="Cambiar estado">${t.status === 'doing' ? 'en curso' : t.status === 'review' ? 'en revisión' : t.status === 'done' ? 'hecho' : 'por hacer'}</button>
       <span class="src" title="${t.source === 'claude' ? 'Lista de tareas de Claude' : 'Asignada por ti'}">${t.source === 'claude' ? '🤖' : '👤'}</span>
       <button class="x" data-tdel="${esc(t.id)}" title="Borrar" aria-label="Borrar">×</button></div>`).join('');
@@ -516,6 +536,7 @@ function renderDetail(force) {
   const acts = activity.id === a.id ? activity.events : [];
   const [label] = STATUS[a.status] || STATUS.idle;
   detailLi.innerHTML = `
+    ${a.clone ? '<div class="clone-info">⧉ <b>Es una copia (Clon).</b> Trabaja en paralelo con el original y comparte sus pendientes.</div>' : ''}
     <div class="dnow"><b>Ahora:</b> ${a.placeholder ? 'Registrado, sin sesión activa <small class="mut">(aparecerá activo cuando Claude lo use)</small>' : esc(label)}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}${a.task ? `<br><small>📌 ${esc(a.task)}</small>` : ''}${a.result ? `<br><small>📝 ${esc(a.result)}</small>` : ''}</div>
     <div class="dh"><b>Pendientes</b> <span class="mut">(${open} abiertos)</span></div>
     <div class="tks">${rows || '<div class="mut">Sin pendientes todavía.</div>'}</div>
@@ -697,7 +718,7 @@ window.AO = {
   get selAgent() { return selAgent; },
   get selRoom() { return selRoom; },
   view3d: null, view3dError: '', dragging: false,
-  STATUS, teamColor, teamOf, roleOf, roomSlots, bubbleFor,
+  STATUS, teamColor, teamOf, roleOf, roomSlots, bubbleFor, shortName,
   selectAgent(id) { selAgent = id; renderAgents(true); },
   selectRoom(id) { selRoom = id; renderEditor(); },
   moveRoom(id, x, y) {

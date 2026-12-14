@@ -12,7 +12,7 @@ const { nid, normVersion, plainText } = require('./utils');
 
 const SEVS = { bloqueante: 'bloqueante', critica: 'bloqueante', 'crítica': 'bloqueante', alta: 'alta', media: 'media', baja: 'baja' };
 // ```agent-office-findings  (lo escribe QA)
-function ingestFindings(text, fromKey) {
+function ingestFindings(text, fromKey, inst) {
   const m = /```agent-office-findings[^\n]*\n([\s\S]*?)```/i.exec(String(text || ''));
   if (!m) return 0;
   let version = '', category = roleOfKey(fromKey) === 'sec' ? 'seguridad' : ''; // lo que reporta Ciberseguridad es de seguridad
@@ -35,7 +35,7 @@ function ingestFindings(text, fromKey) {
   S.flow.findings.push(...batch); S.flow.findings = S.flow.findings.slice(-500);
   // aviso por defecto al Scrum Master y al Product Owner (con o sin bloqueantes)
   const list = batch.map((f) => `[${f.severity}] ${f.title}${f.detail ? ' — ' + f.detail : ''}`).join('\n  ');
-  const sm = entryByRole('scrum'), po = entryByRole('po'), qaTask = activeTaskFor(fromKey);
+  const sm = entryByRole('scrum'), po = entryByRole('po'), qaTask = activeTaskFor(fromKey, inst);
   const cont = { id: nid('c'), qaKey: fromKey, findingIds: batch.map((f) => f.id), version: ver, status: 'awaiting', createdAt: Date.now(), security: batch.some((f) => f.category === 'seguridad') };
   S.flow.conts.push(cont); S.flow.conts = S.flow.conts.slice(-200);
   pushTask({ key: sm ? regKey(sm) : '', title: `Reporte de cobertura (${ver}): ${batch.length} hallazgo(s) de ${fromKey}`, detail: `Hallazgos reportados por ${fromKey}:\n  ${list}`, kind: 'coverage', version: ver, parent: qaTask });
@@ -76,10 +76,10 @@ function ingestDecisions(text, fromKey) {
   if (n) { saveTasks(); scheduleBroadcast(); }
   return n;
 }
-function ingestBlocks(text, fromKey) {
+function ingestBlocks(text, fromKey, inst) {
   const s = String(text || '');
   if (!s.includes('```')) return;
-  ingestPlan(s); ingestMeetingReport(s); ingestFindings(s, fromKey); ingestCoverage(s, fromKey); ingestDecisions(s, fromKey);
+  ingestPlan(s); ingestMeetingReport(s); ingestFindings(s, fromKey, inst); ingestCoverage(s, fromKey); ingestDecisions(s, fromKey);
 }
 // Lee el bloque ```agent-office-plan de un mensaje y crea las tareas ya asignadas
 function ingestPlan(text, ideaId) {

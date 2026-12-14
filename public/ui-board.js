@@ -23,11 +23,45 @@
     return `<div class="reply small">${t.fromDecision && r.q ? `<div class="mut" title="${esc(r.q)}">❓ ${esc(decShort(r.q))}</div>` : ''}<div title="${esc(r.text)}">💬 ${head}: «${esc(decShort(r.text))}»</div></div>`;
   }
   const KIND_BADGE = { coverage: ['📊', 'Reporte de cobertura'], contingency: ['🛡', 'Plan de contingencia'], retest: ['🔁', 'Re-prueba de QA'], docs: ['📝', 'Actualizar ROADMAP y README'], rollback: ['⏪', 'Deshacer cambios (rechazo)'], verify: ['🧪', 'Prueba de QA'], security: ['🔐', 'Revisión de seguridad'], rejection: ['✖', 'Aviso de tu rechazo'] };
+  // ------------------------------------------------------------------ copias en paralelo (solo se sugiere a Claude; nada se lanza desde aquí)
+  let parSig = '', parFocus = '', parError = '';
+  function parNotesHtml() {
+    const par = S.parallel || {}, prov = (S.settings || {}).provider;
+    const sugs = prov === 'codex' || prov === 'none' ? [] : par.suggestions || [];
+    const sug = sugs.map((s) => `<div class="par-note sug"><b>${s.ok ? '👥 Se pueden hacer dos a la vez' : '⏸ Mejor una después de otra'}</b><p>${esc(s.text)}</p><p class="mut">En espera: «${esc(s.taskTitle)}»</p>${s.ok && s.worktree ? '<p class="mut">Tu proyecto usa git: la copia puede trabajar aparte y sus cambios no se juntan solos.</p>' : ''}${s.ok && !par.enabled ? `<button type="button" data-par-on aria-label="Activar «Copias en paralelo» para ${esc(s.name)}">Activar «Copias en paralelo»</button>` : ''}</div>`).join('');
+    const warn = (par.warnings || []).map((w) => `<div class="par-note clash"><b>⚠ ${esc(w.title || 'Un archivo lo editaron dos: ' + w.file)}</b><p>${esc(w.text)}</p></div>`).join('');
+    return warn + sug + (parError ? `<p class="msg" role="alert">${esc(parError)}</p>` : '');
+  }
+  // Los mismos avisos en la pestaña Agentes (la que se ve al abrir). Solo se repinta si cambian: así no se vuelven a anunciar.
+  function renderParallel() {
+    const box = $('#parBox'), html = parNotesHtml();
+    if (html === parSig) return;
+    parSig = html;
+    const had = box.contains(document.activeElement);
+    box.innerHTML = html;
+    if (had || (parFocus === 'agents' && !box.querySelector('[data-par-on]'))) { parFocus = ''; box.focus(); }
+  }
+  async function setParallel(on) {
+    const r = await api('PUT', '/api/settings', { parallelCopies: on });
+    parError = r.ok ? '' : failText((on ? 'activar' : 'apagar') + ' «Copias en paralelo»', r, 'comprueba que Agent Office siga encendido y vuelve a intentarlo.');
+    if (!r.ok) { parFocus = ''; renderParallel(); renderTasks(true); }
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-par-on]');
+    if (!btn) return;
+    parFocus = btn.closest('#parBox') ? 'agents' : 'board'; // el botón desaparece al activarse: el foco pasa a un sitio que sigue ahí
+    setParallel(true);
+  });
+  // Tarjeta «sin aviso de fin» y copia que la está haciendo
+  const LOST_START = 'No llegó el aviso de que terminara'; // el servidor deja esta nota en `summary`
+  const cloneOf = (t) => (t.status === 'doing' && !t.lost && t.inst ? (S.agents || []).find((a) => a.id === t.inst && a.clone) : null);
+  const lostHtml = (t) => (t.lost && t.status === 'doing' ? `<div class="lost-box"><div>${esc(t.summary || 'No llegó el aviso de que terminara. Revísala.')}</div><div class="lost-acts"><button type="button" data-lost="done" data-id="${esc(t.id)}" aria-label="Ya está hecha: ${esc(t.title)}">✔ Ya está hecha</button><button type="button" data-lost="todo" data-id="${esc(t.id)}" aria-label="Volver a Por hacer: ${esc(t.title)}">↩ A «Por hacer»</button></div></div>` : '');
+
   let boardSig = '', filterKey = '*';
   const lc = (x) => String(x == null ? '' : x).toLowerCase(); // el filtro no distingue mayúsculas
   const sendState = (t) => (t.status === 'done' ? '' : t.source === 'claude' ? '' : t.delivered ? '<span class="sent" title="Ya se le entregó a Claude">📨 entregada</span>' : t.key ? '<span class="unsent" title="Se entrega a Claude cuando envíes tu siguiente mensaje (o al terminar, con el autopiloto)">⏳ por entregar</span>' : '');
   function renderTasks(force) {
-    const sig = JSON.stringify([S.tasks, S.ideas, S.settings, S.po, filterKey, S.agents.map((a) => [a.id, a.name, a.role, a.status, a.placeholder, a.team]), S.registry]);
+    const sig = JSON.stringify([S.parallel, S.tasks, S.ideas, S.settings, S.po, filterKey, S.agents.map((a) => [a.id, a.name, a.alias, a.clone, a.role, a.status, a.placeholder, a.team]), S.registry]);
     if (!force && sig === boardSig) return;
     boardSig = sig;
     // filtro por agente
@@ -60,18 +94,23 @@
       <div class="rv"><button class="ok" data-dec="accept" data-id="${esc(t.id)}">✔ Aceptar</button><button data-dec="return" data-id="${esc(t.id)}">↩ Devolver</button><button class="no" data-dec="reject" data-id="${esc(t.id)}">✖ Rechazar</button></div></div>`;
     const decHtml = pend.length ? `<div class="decs"><h4>🙋 Necesitan tu decisión <span>${pend.length}</span></h4><p class="mut small">Solo decisiones importantes. Lo demás termina solo en «Hecho».</p>${pend.map(decCard).join('')}</div>` : '';
     const cols = COLS.map(([id, name]) => {
-      let list = (S.tasks || []).filter((t) => t.status === id && show(t)).sort(id === 'done' ? (p, q) => q.updatedAt - p.updatedAt : cmpOwner);
+      let list = (S.tasks || []).filter((t) => t.status === id && show(t)).sort(id === 'done' ? (p, q) => q.updatedAt - p.updatedAt : (p, q) => !!q.lost - !!p.lost || cmpOwner(p, q));
       const total = list.length; if (id === 'done') list = list.slice(0, 15);
-      return `<div class="col" data-col="${id}"><h4>${name} <span>${total}</span></h4>${list.map((t) => `
-        <div class="card task ${t.key ? '' : 'loose'} ${t.status === 'review' ? 'review' : ''}" draggable="true" data-id="${esc(t.id)}">
+      return `<div class="col" data-col="${id}"><h4>${name} <span>${total}</span></h4>${list.map((t) => { const cl = cloneOf(t), lost = t.lost && t.status === 'doing'; return `
+        <div class="card task ${t.key ? '' : 'loose'} ${t.status === 'review' ? 'review' : ''}${cl ? ' clone' : ''}${lost ? ' lost' : ''}" draggable="true" data-id="${esc(t.id)}">
           <div class="ttl">${esc(t.title)}</div>${subInfo(t)}
-          <div class="meta">${chip(whoOf(t.key))}${t.source === 'chat' ? '<span class="badge" title="Nació de un mensaje tuyo en el chat de Claude">💬 Chat</span>' : ''}${t.source === 'po' ? '<span class="badge po" title="Creada por el Product Owner">🎯 PO</span>' : t.source === 'claude' ? '<span class="badge" title="De la lista de tareas de Claude">🤖</span>' : ''}${t.followUp === 'continue' ? '<span class="badge" title="Sigue a una decisión que aceptaste">▶ Continúa</span>' : ''}${KIND_BADGE[t.kind] ? `<span class="badge" title="${KIND_BADGE[t.kind][1]}">${KIND_BADGE[t.kind][0]}</span>` : t.fix ? '<span class="badge" title="Corrección de un hallazgo de QA">🛠</span>' : ''}${t.needsDecision && t.status !== 'done' ? '<span class="badge dec" title="Al terminar, te pedirá tu decisión">🙋</span>' : ''}${t.routeNote ? `<span class="badge po" title="${esc(t.routeNote)}">🎯 Asignada por el PO</span>` : ''}${t.returnMode && t.status !== 'done' ? `<span class="badge" title="La devolviste: ${t.returnMode === 'redo' ? 'rehacer desde cero' : 'revisar y corregir'}">↩ Devuelta</span>` : ''}${t.outcome === 'rejected' ? '<span class="badge rej">✖ Rechazada</span>' : t.outcome === 'accepted' ? '<span class="badge acc">✔ Aceptada</span>' : ''}${sendState(t)}</div>
-          ${t.status === 'done' && t.summary ? `<div class="sum">📝 ${esc(t.summary)}</div>${t.actions ? `<div class="acts">🛠 ${esc(t.actions)}</div>` : ''}` : t.note && !t.reply ? `<div class="note">↩ Ajuste pedido: ${esc(t.note)}</div>` : ''}${replyHtml(t)}
+          <div class="meta">${chip(whoOf(t.key))}${cl ? `<span class="badge clone-badge">⧉ La hace ${esc(cl.alias || cl.name)}</span>` : ''}${lost ? `<span class="badge lost-badge">⚠ ${t.unsure ? 'Revísala' : 'Sin aviso de fin'}</span>` : ''}${t.source === 'chat' ? '<span class="badge" title="Nació de un mensaje tuyo en el chat de Claude">💬 Chat</span>' : ''}${t.source === 'po' ? '<span class="badge po" title="Creada por el Product Owner">🎯 PO</span>' : t.source === 'claude' ? '<span class="badge" title="De la lista de tareas de Claude">🤖</span>' : ''}${t.followUp === 'continue' ? '<span class="badge" title="Sigue a una decisión que aceptaste">▶ Continúa</span>' : ''}${KIND_BADGE[t.kind] ? `<span class="badge" title="${KIND_BADGE[t.kind][1]}">${KIND_BADGE[t.kind][0]}</span>` : t.fix ? '<span class="badge" title="Corrección de un hallazgo de QA">🛠</span>' : ''}${t.needsDecision && t.status !== 'done' ? '<span class="badge dec" title="Al terminar, te pedirá tu decisión">🙋</span>' : ''}${t.routeNote ? `<span class="badge po" title="${esc(t.routeNote)}">🎯 Asignada por el PO</span>` : ''}${t.returnMode && t.status !== 'done' ? `<span class="badge" title="La devolviste: ${t.returnMode === 'redo' ? 'rehacer desde cero' : 'revisar y corregir'}">↩ Devuelta</span>` : ''}${t.outcome === 'rejected' ? '<span class="badge rej">✖ Rechazada</span>' : t.outcome === 'accepted' ? '<span class="badge acc">✔ Aceptada</span>' : ''}${sendState(t)}</div>
+          ${lostHtml(t)}
+          ${t.status === 'done' && t.summary && !t.summary.startsWith(LOST_START) ? `<div class="sum">📝 ${esc(t.summary)}</div>${t.actions ? `<div class="acts">🛠 ${esc(t.actions)}</div>` : ''}` : t.note && !t.reply ? `<div class="note">↩ Ajuste pedido: ${esc(t.note)}</div>` : ''}${replyHtml(t)}
           ${t.status !== 'done' && t.source !== 'claude' ? `<div class="asg"><select data-asg="${esc(t.id)}" title="Asignar a…"><option value="">${t.key ? 'Quitar asignación' : '➜ Asignar a…'}</option>${agentOptions(t.key)}</select>${t.key ? '' : `<button data-toidea="${esc(t.id)}" title="Que el Product Owner la analice con el squad y la reparta">💡 Al PO</button>`}</div>` : ''}
           <button class="x" data-tdel="${esc(t.id)}" title="Borrar" aria-label="Borrar">×</button>
-        </div>`).join('') || '<div class="mut small empty">—</div>'}</div>`;
+        </div>`; }).join('') || '<div class="mut small empty">—</div>'}</div>`;
     }).join('');
-    $('#taskBoard').innerHTML = `<div class="apbar"><label class="sw" title="Cuando Claude termine y haya tareas nuevas asignadas, seguirá trabajando solo con ellas"><input type="checkbox" id="apToggle" ${ap ? 'checked' : ''}><span class="knob"></span><span class="swn">🤖 Autopiloto</span><small class="mut">⚠ El autopiloto gasta más tokens. ${ap ? 'Estado: activado. Cuando Claude termina una respuesta, retoma solo las tareas nuevas. Si Claude está quieto, escríbele «sigue» una vez para arrancar.' : 'Estado: apagado. Las tareas llegan cuando escribes tu siguiente mensaje.'}</small></label><label class="sw" title="Manda menos texto a Claude: instrucciones más cortas, sin repetir lo que los agentes ya tienen en su archivo, y solo crea tarea con los mensajes que piden trabajo"><input type="checkbox" id="ecoToggle" ${(S.settings || {}).ecoMode !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💸 Modo ahorro</span><small class="mut">(instrucciones más cortas para gastar menos tokens) · ≈ ${((S.settings || {}).ctxTokensToday || 0).toLocaleString('es')} tokens de contexto enviados hoy</small></label><label class="sw" title="El Product Owner revisa las tareas nuevas: si no tienen dueño, o su dueño no existe, las manda al agente del puesto que corresponde"><input type="checkbox" id="arToggle" ${(S.settings || {}).autoRoute !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🎯 El PO asigna las tareas sin dueño</span><small class="mut">(a QA, desarrollo, documentación… según lo que dice la tarea)</small></label><label class="sw" title="Cuando Claude Code va a resumir la conversación (compactar), Agent Office le deja una nota corta de qué conservar"><input type="checkbox" id="chToggle" ${(S.settings || {}).compactHints !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧠 Guía al compactar</span><small class="mut">(una nota corta: decisiones, plan, tareas abiertas y reglas)</small></label><label class="sw" title="Cada mensaje tuyo en el chat de Claude crea una tarea en el tablero"><input type="checkbox" id="ctToggle" ${(S.settings || {}).chatTasks !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💬 Una tarea por cada mensaje del chat</span><small class="mut">(no cuenta «sigue», «gracias» ni comandos)</small></label><label class="sw" title="Cuando una tarea y todas sus subtareas terminan, salen solas de «Hecho»"><input type="checkbox" id="acToggle" ${(S.settings || {}).autoCleanDone !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧹 Limpiar «Hecho» solo</span><small class="mut">(sale cuando termina toda la cadena de la tarea)</small></label></div>${ideaHtml}${decHtml}<div class="cols">${cols}</div>`;
+    const cur = document.activeElement, keepId = cur && cur.id && $('#taskBoard').contains(cur) ? cur.id : ''; // al repintar no se pierde el foco del interruptor
+    const pc = !!(S.settings || {}).parallelCopies, cost = (S.parallel || {}).costNote || 'Trabajar con dos a la vez gasta más tokens.';
+    $('#taskBoard').innerHTML = `<div class="apbar"><label class="sw" title="Cuando Claude termine y haya tareas nuevas asignadas, seguirá trabajando solo con ellas"><input type="checkbox" id="apToggle" ${ap ? 'checked' : ''}><span class="knob"></span><span class="swn">🤖 Autopiloto</span><small class="mut">⚠ El autopiloto gasta más tokens. ${ap ? 'Estado: activado. Cuando Claude termina una respuesta, retoma solo las tareas nuevas. Si Claude está quieto, escríbele «sigue» una vez para arrancar.' : 'Estado: apagado. Las tareas llegan cuando escribes tu siguiente mensaje.'}</small></label><label class="sw" title="Manda menos texto a Claude: instrucciones más cortas, sin repetir lo que los agentes ya tienen en su archivo, y solo crea tarea con los mensajes que piden trabajo"><input type="checkbox" id="ecoToggle" ${(S.settings || {}).ecoMode !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💸 Modo ahorro</span><small class="mut">(instrucciones más cortas para gastar menos tokens) · ≈ ${((S.settings || {}).ctxTokensToday || 0).toLocaleString('es')} tokens de contexto enviados hoy</small></label><label class="sw" title="El Product Owner revisa las tareas nuevas: si no tienen dueño, o su dueño no existe, las manda al agente del puesto que corresponde"><input type="checkbox" id="arToggle" ${(S.settings || {}).autoRoute !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🎯 El PO asigna las tareas sin dueño</span><small class="mut">(a QA, desarrollo, documentación… según lo que dice la tarea)</small></label><label class="sw" title="Cuando Claude Code va a resumir la conversación (compactar), Agent Office le deja una nota corta de qué conservar"><input type="checkbox" id="chToggle" ${(S.settings || {}).compactHints !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧠 Guía al compactar</span><small class="mut">(una nota corta: decisiones, plan, tareas abiertas y reglas)</small></label><label class="sw" title="Cada mensaje tuyo en el chat de Claude crea una tarea en el tablero"><input type="checkbox" id="ctToggle" ${(S.settings || {}).chatTasks !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💬 Una tarea por cada mensaje del chat</span><small class="mut">(no cuenta «sigue», «gracias» ni comandos)</small></label><label class="sw" title="Cuando una tarea y todas sus subtareas terminan, salen solas de «Hecho»"><input type="checkbox" id="acToggle" ${(S.settings || {}).autoCleanDone !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧹 Limpiar «Hecho» solo</span><small class="mut">(sale cuando termina toda la cadena de la tarea)</small></label><label class="sw" title="Agent Office puede sugerirle a Claude que use dos agentes del mismo puesto a la vez"><input type="checkbox" id="pcToggle" ${pc ? 'checked' : ''}><span class="knob"></span><span class="swn">👥 Copias en paralelo</span><small class="mut">⚠ ${esc(cost)} Solo se le sugiere a Claude: Agent Office no lanza copias. Estado: ${pc ? 'activado' : 'apagado'}.</small></label></div>${parNotesHtml()}${ideaHtml}${decHtml}<div class="cols">${cols}</div>`;
+    if (parFocus === 'board' && !$('#taskBoard [data-par-on]')) { parFocus = ''; $('#pcToggle').focus(); }
+    else if (keepId && document.getElementById(keepId)) document.getElementById(keepId).focus();
   }
   $('#bFilter').onchange = (e) => { filterKey = e.target.value; renderTasks(true); };
   $('#clearDone').onclick = () => api('POST', '/api/tasks/clear');
@@ -93,11 +132,13 @@
     if (t.id === 'ecoToggle') api('PUT', '/api/settings', { ecoMode: t.checked });
     if (t.id === 'chToggle') api('PUT', '/api/settings', { compactHints: t.checked });
     if (t.id === 'ctToggle') api('PUT', '/api/settings', { chatTasks: t.checked });
+    if (t.id === 'pcToggle') setParallel(t.checked);
     if (t.id === 'acToggle') api('PUT', '/api/settings', { autoCleanDone: t.checked });
   });
   tb.addEventListener('click', (e) => {
     const t = e.target;
-    if (t.dataset && t.dataset.dec) openDecision(t.dataset.id, t.dataset.dec);
+    if (t.dataset && t.dataset.lost) { api('PATCH', '/api/tasks/' + encodeURIComponent(t.dataset.id), { status: t.dataset.lost }).then((r) => { if (r.ok) $('#btnNewTask').focus(); }); }
+    else if (t.dataset && t.dataset.dec) openDecision(t.dataset.id, t.dataset.dec);
     else if (t.dataset && t.dataset.tdel) api('DELETE', '/api/tasks/' + encodeURIComponent(t.dataset.tdel));
     else if (t.dataset && t.dataset.toidea) toIdea(t.dataset.toidea);
     else if (t.closest('.idea')) openIdea(t.closest('.idea').dataset.idea);

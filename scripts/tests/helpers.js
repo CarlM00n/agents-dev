@@ -4,7 +4,13 @@
 delete process.env.CODEX_HOME; // nunca tocar el ~/.codex real
 delete process.env.OFFICE_CLAUDE_DIR; // las pruebas usan su propia carpeta; que no dependan del entorno de quien las corre
 process.env.OFFICE_NO_AUTH = '1'; // los servidores de prueba lo heredan; el servidor con autenticación se prueba aparte
-const { spawn, spawnSync } = require('child_process');
+const cp = require('child_process');
+const { spawnSync } = cp;
+// Todo lo que arrancan las pruebas (servidores, Chrome) se anota y se mata si el ejecutor sale con algo vivo (p. ej. por el tope de tiempo)
+const kids = new Set();
+const spawn = (cmd, args, opts) => { const c = cp.spawn(cmd, args, opts); c.__group = !!(opts && opts.detached); kids.add(c); c.once('exit', () => kids.delete(c)); return c; };
+const killKids = () => { for (const c of kids) { try { if (c.__group && process.platform !== 'win32') process.kill(-c.pid, 'SIGKILL'); else c.kill('SIGKILL'); } catch { /* ya salió */ } } };
+process.on('exit', killKids);
 const http = require('http');
 const net = require('net');
 const assert = require('assert');

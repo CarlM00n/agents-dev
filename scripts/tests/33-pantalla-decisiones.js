@@ -29,7 +29,9 @@ module.exports = async (T) => {
       const open = async (t, act) => {
         assert.ok(await b.until(`!!document.querySelector(${q(btn(t, act))})`), `${W}: botón ${act} visible`);
         assert.ok(await b.click(btn(t, act), "!document.querySelector('#modal').hidden && !!document.querySelector('#rvGo')"), `${W}: ${act} abre la ventana`);
-        assert.ok(await b.until("document.activeElement && document.activeElement.id==='rvNote'"), `${W}: el foco entra en el texto`);
+        // la ventana enfoca el texto un instante después de abrirse: se espera esa condición (con margen para equipos lentos) y, si no llega, se dice dónde quedó el foco
+        const focused = await b.until("!!document.activeElement && document.activeElement.id==='rvNote'", 60000);
+        assert.ok(focused, `${W}: el foco entra en el texto` + (focused ? '' : ' (quedó en: ' + await b.ev("(()=>{const a=document.activeElement;return a?a.tagName+'#'+a.id+' '+a.className:'nada'})()") + ')'));
       };
       const closed = (m) => b.until("document.querySelector('#modal').hidden").then((v) => assert.ok(v, m));
       const fits = async (m) => assert.ok(await b.ev("(()=>{const m=document.querySelector('.mbox'),W=document.documentElement.clientWidth;return m.scrollWidth<=m.clientWidth+1&&document.documentElement.scrollWidth<=W&&[...m.querySelectorAll('textarea,select,button,label,p')].every(x=>{const r=x.getBoundingClientRect();return !r.width||(r.left>=-1&&r.right<=W+1)})})()"), m + ': sin cortes ni scroll horizontal');

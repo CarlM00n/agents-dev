@@ -6,6 +6,7 @@ const { assignKey, isLiveFor, log, regKey, roleName, roleOfEntry, roleOfKey } = 
 const { addCtxStat } = require('./context');
 const { consultBrief, ideaBrief, ideasFor, saveIdeas } = require('./ideas');
 const { meetingContextFor } = require('./meetings');
+const { MARK_HELP, mark, needsMark, noteMarked, parallelHint, pendingMarks, quoted, unbind } = require('./parallel');
 const { S, eco } = require('./state');
 const { routeTasks, saveTasks } = require('./tasks');
 const { DECISION_PROTOCOL, DECISION_SHORT, roleProtocol } = require('./team-base');
@@ -13,7 +14,8 @@ const { plainText, slugify } = require('./utils');
 
 // Texto que se le entrega a un agente principal al enviar tu siguiente mensaje (hook UserPromptSubmit):
 // sus propios pendientes y los de los subagentes registrados que reportan a él (o a cualquiera).
-function pendingContextFor(agent) {
+// `auto` = autopiloto: una sugerencia de copias por sí sola no debe retomar el trabajo.
+function pendingContextFor(agent, { auto = false } = {}) {
   routeTasks();
   const key = assignKey(agent), now = Date.now();
   const fresh = (k) => S.tasks.filter((t) => t.key === k && t.source !== 'claude' && t.status === 'todo' && !t.delivered);
@@ -31,9 +33,14 @@ function pendingContextFor(agent) {
   }
   const newIdeas = ideasFor(agent);
   const meetLines = meetingContextFor(agent);
-  if (!mine.length && !forSubs.length && !forMains.length && !newIdeas.length && !meetLines.length) return '';
+  const myKeys = new Set(S.registry.filter((r) => r.kind === 'sub' && (!r.parent || r.parent.toLowerCase() === agent.name.toLowerCase())).map((r) => r.slug.toLowerCase()));
+  if (!mine.length && !forSubs.length && !forMains.length && !newIdeas.length && !meetLines.length) {
+    const only = auto ? '' : parallelLines(agent, myKeys, []).join('\n'); // p. ej. se activaron las copias con todo ya entregado
+    if (only) addCtxStat(only);
+    return only;
+  }
   const delivered = [...mine, ...forSubs.map(([, t]) => t), ...forMains.map(([, t]) => t)];
-  for (const t of delivered) { t.delivered = true; t.status = 'doing'; t.updatedAt = now; t.startedAt = now; t.deliveredTo = agent.id; }
+  for (const t of delivered) { unbind(t); t.delivered = true; t.status = 'doing'; t.updatedAt = now; t.startedAt = now; t.deliveredTo = agent.id; }
   for (const i of newIdeas) { i.delivered = true; i.deliveredAt = now; i.status = 'analyzing'; }
   saveTasks(); if (newIdeas.length) saveIdeas();
   const lines = [];
@@ -63,13 +70,14 @@ function pendingContextFor(agent) {
     // Otro subagente del mismo puesto que sí existe en Claude Code (para no asumir el puesto a ciegas)
     const altFor = (r) => { const role = roleOfEntry(r); return role ? S.registry.find((x) => x.kind === 'sub' && x !== r && roleOfEntry(x) === role && hasAgentFile(x, agent)) : null; };
     lines.push('Contexto de Agent Office: el usuario asignó trabajo a subagentes registrados. Si el subagente existe, delega con la herramienta de subagentes usando ese subagent_type. Si NO existe en Claude Code, NO lo cambies por un agente genérico sin puesto: haz el trabajo tú asumiendo ese puesto con el perfil indicado, y avisa en tu respuesta que falta crearlo (en Agent Office, botón «Crear todos en Claude Code»).',
-      ...forSubs.map(([r, t]) => { const rn = roleName(S.config.assignments[r.slug] || r.role); return `- subagent_type "${r.slug}"${rn ? ' (' + rn + ')' : ''}: ${t.title}${t.note ? ` (ajuste que pidió el usuario: ${t.note})` : ''}${det(t)}${hasAgentFile(r, agent) ? '' : altFor(r) ? `\n  ⚠ Este subagente aún NO existe en Claude Code, pero «${altFor(r).slug}» tiene el mismo puesto y sí existe: delega la tarea a subagent_type "${altFor(r).slug}".` : `\n  ⚠ Este subagente aún NO existe en Claude Code. Asume tú el puesto${rn ? ' de ' + rn : ''}. Perfil: ${plainText(r.instructions, 300) || 'sin instrucciones'}${(r.duties || []).length ? '. Actividades: ' + r.duties.join('; ') : ''}.`}`; }));
+      ...forSubs.map(([r, t]) => { const rn = roleName(S.config.assignments[r.slug] || r.role); return `- subagent_type "${r.slug}"${rn ? ' (' + rn + ')' : ''}: ${t.title}${needsMark(r.slug) ? ' ' + mark(t) : ''}${t.note ? ` (ajuste que pidió el usuario: ${t.note})` : ''}${det(t)}${hasAgentFile(r, agent) ? '' : altFor(r) ? `\n  ⚠ Este subagente aún NO existe en Claude Code, pero «${altFor(r).slug}» tiene el mismo puesto y sí existe: delega la tarea a subagent_type "${altFor(r).slug}".` : `\n  ⚠ Este subagente aún NO existe en Claude Code. Asume tú el puesto${rn ? ' de ' + rn : ''}. Perfil: ${plainText(r.instructions, 300) || 'sin instrucciones'}${(r.duties || []).length ? '. Actividades: ' + r.duties.join('; ') : ''}.`}`; }));
     if (missing.length) log(agent, 'prompt', '', `Falta crear en Claude Code: ${missing.map(([r]) => r.slug).join(', ')}`);
   }
   if (forMains.length) {
     lines.push('Contexto de Agent Office: el usuario asignó trabajo a agentes registrados que no tienen una sesión propia abierta; atiéndelo tú asumiendo ese puesto (o delégalo a un subagente):',
       ...forMains.map(([r, t]) => `- ${r.name}${roleName(S.config.assignments[r.name] || r.role) ? ' (' + roleName(S.config.assignments[r.name] || r.role) + ')' : ''}: ${t.title}${t.note ? ` (ajuste que pidió el usuario: ${t.note})` : ''}${det(t)}`));
   }
+  lines.push(...parallelLines(agent, myKeys, forSubs.filter(([r]) => needsMark(r.slug)).map(([, t]) => t)));
   for (const i of newIdeas) lines.push(ideaBrief(i));
   lines.push(...meetLines);
   if (delivered.length) { // instrucciones del flujo según el puesto de lo que se entrega (una vez por puesto)
@@ -84,6 +92,15 @@ function pendingContextFor(agent) {
   addCtxStat(out);
   return out;
 }
+// Marcas de tarea y sugerencia de copia. `inline` = tareas cuya marca ya va en la lista de arriba.
+function parallelLines(agent, keys, inline) {
+  noteMarked(inline);
+  const hint = parallelHint(agent, keys), old = pendingMarks(agent, keys);
+  noteMarked(old.map(([, t]) => t));
+  const lines = old.length ? ['Marcas de tareas que ya tienes en curso:', ...old.map(([r, t]) => `- subagent_type "${r.slug}": «${quoted(t.title)}» ${mark(t)}`)] : [];
+  if (inline.length || old.length || hint.length) lines.push(MARK_HELP);
+  return [...lines, ...hint];
+}
 // Prompt copiable con los pendientes abiertos de un agente (para pegarlo a mano en Claude Code).
 function promptFor(key) {
   const open = S.tasks.filter((t) => t.key === key && t.status !== 'done');
@@ -91,7 +108,8 @@ function promptFor(key) {
   const r = S.registry.find((x) => x.kind === 'sub' && x.slug === key);
   const rn = r && roleName(S.config.assignments[r.slug] || r.role);
   const head = r ? `Usa el subagente "${r.slug}"${rn ? ' (' + rn + ')' : ''} para:` : 'Pendientes a atender:';
-  return head + '\n' + open.map((t) => `- [ ] ${t.title}`).join('\n');
+  const marks = !!r && needsMark(key);
+  return head + '\n' + open.map((t) => `- [ ] ${t.title}${marks ? ' ' + mark(t) : ''}`).join('\n') + (marks ? '\n' + MARK_HELP : '');
 }
 
 module.exports = { pendingContextFor, promptFor };

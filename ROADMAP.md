@@ -305,6 +305,16 @@ Verificado con `npm test` y con QA y Ciberseguridad (decisiones y Antigravity si
 
 - Pendiente: copias temporales de un subagente en paralelo (planificado) y la llave para la página (riesgo local conocido).
 
+## Copias en paralelo — HECHO (sin versión aún)
+
+- Opción apagada por defecto: sugiere a Claude un «Clon» para tareas pendientes independientes del mismo puesto (máximo original más uno).
+- Cada tarea queda atada a su instancia; sin aviso de fin no pasa a Hecho.
+- Arreglo: un subagente en segundo plano ya no se daba por terminado al lanzarse.
+
+Límites conocidos (bajos): apagar la opción con dos copias trabajando puede cerrar ambas; una tarea creada después del lanzamiento puede dejar la primera en «Revísala».
+
+Verificado con `npm test`, QA y Ciberseguridad con eventos simulados. **No** probado con Claude Code real. Pruebas automáticas en GitHub (Linux): fallaron en el primer push y la causa aún no está confirmada.
+
 ## Pendiente
 
 - Probar con un Codex real.

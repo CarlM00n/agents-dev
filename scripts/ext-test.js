@@ -169,6 +169,7 @@ async function scenarioShared() {
 }
 
 (async () => {
+  await require('./tests/lock').lockTests();
   try {
     await (shared ? scenarioShared() : scenarioNormal());
     if (!shared) {

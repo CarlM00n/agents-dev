@@ -3,6 +3,7 @@
 // NO entrega nada a los agentes (prompt-context.js) ni escribe el texto en CLAUDE.md o ia-reports.
 const { assignKey, pickByRole, regKey } = require('./agents');
 const { didWork, onTaskDone, startRollback } = require('./flow');
+const { unbind } = require('./parallel');
 const { S } = require('./state');
 const { pushTask, saveTasks } = require('./tasks');
 const { plainText, slugify } = require('./utils');
@@ -75,6 +76,7 @@ function decide(id, body) {
 
   if (act === 'return') {
     const key = ownerFor(t);
+    unbind(t);
     t.status = 'todo'; t.delivered = false; t.key = key; t.routed = key ? true : t.routed;
     t.note = text; t.decision = null; t.summary = ''; t.actions = ''; if (q) t.lastQ = q;
     t.returnMode = body.mode === 'redo' ? 'redo' : 'fix'; t.askWho = ['me', 'po', 'both'].includes(body.askWho) ? body.askWho : 'me'; t.returns = (t.returns || 0) + 1;

@@ -6,6 +6,7 @@ const path = require('path');
 const { refreshCommands, seedTeam } = require('./agent-files');
 const { sanitizeRegistry, saveRegistry } = require('./agents');
 const { DEFAULT_CONFIG, DEFAULT_LAYOUT, LEAD_ROLE, SEC_ROLE, UX_ROLE, normalizeConfig } = require('./config');
+const { markLost } = require('./parallel');
 const { DEFAULT_SCHEDULE, sanitizeSchedule } = require('./meetings');
 const { S, load, save } = require('./state');
 const { saveTasks } = require('./tasks');
@@ -24,6 +25,8 @@ function loadState() {
   S.layout = load('layout.json', DEFAULT_LAYOUT);
   S.cards = load('cards.json', []);
   S.tasks = load('tasks.json', []);
+  // tras reiniciar no hay instancias vivas: lo atado a una queda «En curso» y marcado (su SubagentStop, si llega, lo cierra)
+  for (const t of S.tasks) if (t.status === 'doing' && t.inst && !t.lost) markLost(t);
   S.doneLog = load('donelog.json', []);
   S.registry = sanitizeRegistry(load('registry.json', []));
   S.ideas = load('ideas.json', []);

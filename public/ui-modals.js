@@ -52,7 +52,7 @@
   // Agentes a los que se les puede asignar trabajo: principales, registrados y subagentes con nombre propio
   function assignable() {
     const seen = new Set(), out = [];
-    for (const a of S.agents) {
+    for (const a of [...S.agents].sort((p, q) => !!p.clone - !!q.clone)) { // el original antes que su Clon
       if (!(a.kind === 'main' || a.regId || (a.subagentType && a.subagentType !== 'general-purpose'))) continue;
       // Antigravity y Codex solo se observan: no se ofrecen. Si hay un registrado con ese nombre, sale su ficha de registro.
       if (watchOnly(a) && (!regOf(taskKey(a)) || S.agents.some((x) => x.placeholder && taskKey(x).toLowerCase() === taskKey(a).toLowerCase()))) continue;
@@ -64,7 +64,7 @@
   }
   const ownerOrder = (key) => { const w = whoOf(key); return w ? [teamIdx(w.team), (S.config.roles || []).findIndex((r) => r.id === w.role) + 1 || 998, w.kind === 'main' ? 0 : 1, w.name] : [997, 0, 0, '']; };
   const cmpOwner = (p, q) => { const a = ownerOrder(p.key), b = ownerOrder(q.key); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || String(a[3]).localeCompare(b[3]) || q.updatedAt - p.updatedAt; };
-  const agentLabel = (a) => `${a.kind === 'sub' ? '🧩' : '🧑‍💼'} ${a.name}${a.role ? ' · ' + roleLabel(a.role) : ''} · ${statusLabel(a)}`;
+  const agentLabel = (a) => `${a.kind === 'sub' ? '🧩' : '🧑‍💼'} ${baseName(a, a.name)}${a.role ? ' · ' + roleLabel(a.role) : ''} · ${statusLabel(a)}`;
   function agentOptions(selectedKey, noneLabel) {
     const opt = (a) => `<option value="${esc(a.id)}" ${taskKey(a).toLowerCase() === String(selectedKey || '').toLowerCase() && selectedKey ? 'selected' : ''}>${esc(agentLabel(a))}</option>`;
     const list = assignable(), teams = [...new Set(list.map((a) => a.team))].sort((p, q) => teamIdx(p) - teamIdx(q));
@@ -74,8 +74,8 @@
   const regOf = (key) => (S.registry || []).find((r) => (r.kind === 'sub' ? r.slug : r.name).toLowerCase() === String(key).toLowerCase());
   function whoOf(key) { // quién es el dueño de una tarea, para mostrarlo en la tarjeta
     if (!key) return null;
-    const a = S.agents.find((x) => taskKey(x).toLowerCase() === key.toLowerCase());
-    if (a) return { name: a.alias || a.name, team: a.team, role: a.role, kind: a.kind };
+    const same = S.agents.filter((x) => taskKey(x).toLowerCase() === key.toLowerCase()), a = same.find((x) => !x.clone) || same[0];
+    if (a) return { name: baseName(a, a.alias || a.name), team: a.team, role: a.role, kind: a.kind };
     const r = regOf(key);
     return r ? { name: r.name, team: r.team, role: r.role, kind: r.kind } : { name: key, team: 'general', role: '', kind: 'main' };
   }

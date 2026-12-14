@@ -7,8 +7,10 @@ const { scheduleBroadcast } = require('./broadcast');
 const { colOk } = require('./cards');
 const { finishTasks } = require('./flow');
 const { saveIdeas } = require('./ideas');
+const par = require('./parallel');
 const { syncReportFiles } = require('./reports');
 const { S, save } = require('./state');
+const { saveTasks } = require('./tasks');
 
 // Historial automático: cada 5 min, lo que lleva 5 min sin tocarse en «En revisión» pasa a «Hecho»,
 // y lo que ya estaba en «Hecho» o «Descartado» sin tocar se limpia.
@@ -49,7 +51,7 @@ function cleanup() {
   const cap = bgCap();
   for (const a of [...S.agents.values()]) {
     if (a.kind === 'sub' && a.bg && a.status === 'working' && now - a.lastSeen > cap) { // tope: 30 min sin eventos en segundo plano
-      finishSub(a.id, 'Se cerró solo: sin actividad en segundo plano.'); changed = true;
+      finishSub(a.id, 'Se cerró solo: sin actividad en segundo plano.', 'lost'); changed = true;
       const m = S.agents.get(a.parentId);
       if (m && m.bg && !subsOf(m.id).some(isBgActive)) closeBg(m, 'Se cerró sola: el trabajo en segundo plano dejó de dar señales.');
       continue;
@@ -60,12 +62,15 @@ function cleanup() {
     else if (a.status === 'working' && !a.bg && now - a.lastSeen > 120000) { a.status = 'idle'; a.tool = ''; changed = true; }
     else if (now - a.lastSeen > 6 * 3600e3) { S.agents.delete(a.id); changed = true; }
   }
+  if (par.loseMissing()) { saveTasks(); changed = true; } // su instancia desapareció sin avisar: no pasan a Hecho
   // tareas en segundo plano sin ningún subagente vivo (p. ej. tras reiniciar el servidor): no quedan eternas
   for (const t of [...S.tasks]) {
-    if (t.status !== 'doing' || !(t.bg || t.source === 'subagent') || now - (t.updatedAt || 0) <= cap) continue;
+    if (t.status !== 'doing' || t.lost || t.inst || !(t.bg || t.source === 'subagent') || now - (t.updatedAt || 0) <= cap) continue;
     if (t.subId && S.agents.get(t.subId) && now - S.agents.get(t.subId).lastSeen <= cap) continue;
     if (t.bg && [...S.agents.values()].some((a) => a.parentId === t.sessionId && isBgActive(a) && now - a.lastSeen <= cap)) continue;
-    finishTasks((x) => x === t, 'Se cerró sola: no hubo señales del trabajo en segundo plano.'); changed = true;
+    if (t.source === 'subagent') { par.markLost(t); saveTasks(); } // «En segundo plano: …» perdida: no pasa a Hecho
+    else finishTasks((x) => x === t, 'Se cerró sola: no hubo señales del trabajo en segundo plano.');
+    changed = true;
   }
   cleanIdeas(now) && (changed = true);
   if (changed) scheduleBroadcast();

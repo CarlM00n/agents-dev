@@ -3,20 +3,23 @@
 // NO controla a Claude Code: solo lo observa.
 const path = require('path');
 const { assignKey, log, subsOf, upsertAgent } = require('./agents');
-const { closeBg, finishSub, isBgActive, sessionMatch, syncBgSubtasks } = require('./background');
+const { closeBg, finishByAgent, finishSub, isBgActive, sessionMatch, syncBgSubtasks } = require('./background');
 const { scheduleBroadcast } = require('./broadcast');
 const { moveCard, syncTodos, upsertCard } = require('./cards');
 const { compactGuide, noteTranscript } = require('./context');
 const { finishTasks } = require('./flow');
 const { createPlanIdea, parsePoPlan, saveIdeas } = require('./ideas');
 const { ingestBlocks } = require('./plan');
+const par = require('./parallel');
 const { pendingContextFor } = require('./prompt-context');
 const { S, save } = require('./state');
-const { chatTaskFor, mirrorTodos } = require('./tasks');
+const { chatTaskFor, mirrorTodos, saveTasks } = require('./tasks');
 const { byCreated, fullOf, isDir, nid, summarize } = require('./utils');
 
 const STATUSES = new Set(['working', 'thinking', 'waiting', 'idle', 'done', 'offline']);
 const SPAWN_TOOLS = new Set(['Task', 'Agent']);
+// Emparejado solo por orden y nadie lo confirmó: su resumen podría ser el de otra instancia igual
+const unsure = (s) => !!s.guess && !s.confirmed;
 
 // Encuentra el personaje de un subagente a partir del agent_id que manda Claude Code.
 // 1) si ya lo conocemos, es ese; 2) si hay un lanzamiento pendiente (PreToolUse de la
@@ -27,13 +30,17 @@ function subForAgentId(main, agentId, type, create = true) {
   let s = mine.find((a) => a.agentId === agentId);
   if (s) return s;
   const want = type || 'general-purpose';
-  s = mine.filter((a) => a.pending).sort(byCreated).find((a) => (a.subagentType || 'general-purpose') === want);
+  const same = mine.filter((a) => a.pending && (a.subagentType || 'general-purpose') === want).sort(byCreated);
+  s = same[0];
+  if (same.length > 1) for (const a of same) a.guess = true; // emparejado por orden: PostToolUse lo confirma o lo corrige
   if (s) { s.pending = false; s.agentId = agentId; if (type) s.subagentType = type; return s; }
   if (!create) return null;
-  return upsertAgent(`${main.id}:a:${agentId}`, {
+  s = upsertAgent(`${main.id}:a:${agentId}`, {
     name: type || 'subagente', kind: 'sub', parentId: main.id, subagentType: type || '', cwd: main.cwd,
     source: main.source || 'claude-code', sid: main.sid, agentId, orphan: true, status: 'working',
   });
+  if (main.source !== 'codex') { if (s.cloneN === undefined) par.setCloneIndex(s); par.reattach(s); }
+  return s;
 }
 function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmit
   const ev = p.hook_event_name;
@@ -101,6 +108,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
         });
         const c = upsertCard('sub:' + subId, { title: sub.task || sub.name, col: 'doing', agentId: subId, agentName: sub.name, source: 'subagent' });
         sub.cardId = c.id;
+        if (!cx) { par.setCloneIndex(sub); par.bindTasks(main, sub, input); saveTasks(); }
         log(sub, 'spawn', 'Task', sub.task || sub.name);
         main.status = 'working'; main.tool = 'Task'; main.detail = 'lanzó ' + sub.name;
       } else {
@@ -111,18 +119,27 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     case 'PostToolUse':
       if (SPAWN_TOOLS.has(tool) && !isSubEvent) {
         const sub = p.tool_use_id && S.agents.get(`${mainId}:tu:${p.tool_use_id}`);
-        if (sub && input.run_in_background === true) { sub.bg = true; } // en segundo plano: sigue hasta su SubagentStop
-        else if (sub) finishSub(sub.id);
-        else {
+        const res = p.tool_response && typeof p.tool_response === 'object' ? p.tool_response : {};
+        // Claude Code lanza en segundo plano aunque no venga run_in_background: lo dice la respuesta (status async_launched)
+        const bgRun = cx ? input.run_in_background === true
+          : res.status !== 'completed' && (res.status === 'async_launched' || res.isAsync === true || input.run_in_background === true || input.run_in_background === 'true');
+        if (sub && !cx && typeof res.agentId === 'string' && res.agentId) { par.bindAgentId(main, sub, res.agentId); saveTasks(); }
+        const ended = sub && sub.stopped;
+        const result = ended && !unsure(sub) ? ended.result : undefined;
+        if (sub && (!bgRun || (ended && !unsure(sub)))) finishSub(sub.id, result, 'sure');
+        else if (sub) sub.bg = true; // en segundo plano: sigue hasta su SubagentStop
+        else if (!bgRun) {
           const s = subsOf(mainId).filter((x) => x.status !== 'done').sort(byCreated)[0];
           if (s) finishSub(s.id);
         }
+        if (ended && main.bg && !subsOf(mainId).some(isBgActive)) closeBg(main, result);
         main.tool = '';
         break;
       }
       actor.tools++; actor.tool = ''; actor.detail = summarize(tool, input);
       if (actor.status === 'waiting' || actor.status === 'thinking') actor.status = 'working';
       log(actor, 'tool', tool, summarize(tool, input), fullOf(tool, input));
+      if (!cx) par.noteEdit(actor, tool, input);
       if (tool === 'TodoWrite') { syncTodos(actor, input.todos); if (!cx) mirrorTodos(actor, input.todos); }
       break;
 
@@ -136,8 +153,11 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     case 'SubagentStop': {
       // sin agent_id no sabemos cuál terminó; con él, solo cerramos subagentes que ya conocíamos
       const s = p.agent_id ? subForAgentId(main, p.agent_id, p.agent_type, false) : null;
-      if (!cx) ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name)); // texto de Codex nunca crea tareas ni hallazgos
-      if (s) finishSub(s.id, p.last_assistant_message);
+      if (!cx) ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name), s ? s.id : ''); // texto de Codex nunca crea tareas ni hallazgos
+      // si se emparejó por orden entre dos iguales y aún no se confirmó, se espera a PostToolUse para no cerrar la tarea de la otra
+      if (s && !cx && s.guess && !s.confirmed && s.status !== 'done') { s.stopped = { result: p.last_assistant_message }; par.endEdits(s.id); }
+      else if (s) finishSub(s.id, p.last_assistant_message, 'sure');
+      else if (p.agent_id && !cx) finishByAgent(p.agent_id, p.last_assistant_message);
       if (main.bg && !subsOf(mainId).some(isBgActive)) closeBg(main, p.last_assistant_message); // era el último abierto: la tarea de la sesión se cierra
       break;
     }
@@ -153,14 +173,17 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
       if (main.cardId) moveCard(main.cardId, 'review');
       log(main, 'done', '', main.task);
       { const active = cx ? [] : subsOf(mainId).filter(isBgActive); // Codex: nunca segundo plano; los que siguen en segundo plano no se cierran
-        for (const s of subsOf(mainId)) if (!active.includes(s)) finishSub(s.id);
+        const subs = subsOf(mainId);
+        // su «fin» puede ser en realidad el de otra igual que aún no dio el suyo: entonces no cuenta como aviso
+        const mixed = new Set(subs.filter((s) => unsure(s) && subs.some((x) => x !== s && unsure(x) && !x.stopped && assignKey(x) === assignKey(s))));
+        for (const s of subs) if (!active.includes(s)) finishSub(s.id, s.stopped && !unsure(s) ? s.stopped.result : undefined, s.stopped && !active.length && !mixed.has(s) ? 'sure' : 'sweep');
         if (!cx) ingestBlocks(p.last_assistant_message, main.name);
         if (active.length) { active.forEach((s) => { s.bg = true; }); main.bg = true; syncBgSubtasks(main, active); }
         else { main.bg = false; finishTasks(sessionMatch(main), p.last_assistant_message); } }
       // Autopiloto (opcional): si quedan pendientes recién asignados, Claude retoma el trabajo en vez de detenerse.
       // Máximo una vez por mensaje tuyo, y nunca si Claude ya venía continuando por un hook.
       if (S.settings.autopilot && !cx && !p.stop_hook_active && !main.autoRounds) {
-        const ctx = pendingContextFor(main);
+        const ctx = pendingContextFor(main, { auto: true });
         if (ctx) {
           main.autoRounds = 1; main.status = 'working';
           log(main, 'prompt', '', 'Autopiloto: retomó los pendientes asignados', ctx.slice(0, 400));
@@ -176,7 +199,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     case 'SessionEnd':
       if (S.settings.longChat && S.settings.longChat[sid]) { delete S.settings.longChat[sid]; save('settings.json', S.settings); }
       main.status = 'offline'; main.offlineAt = Date.now();
-      for (const s of subsOf(mainId)) finishSub(s.id);
+      for (const s of subsOf(mainId)) finishSub(s.id, undefined, isBgActive(s) && !cx ? 'lost' : 'sweep');
       break;
     default:
   }

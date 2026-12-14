@@ -8,7 +8,7 @@ module.exports = async (T) => {
   const PUB = path.join(T.scriptsDir, '..', 'public');
   const css = fs.readFileSync(path.join(PUB, 'style.css'), 'utf8'), board = fs.readFileSync(path.join(PUB, 'ui-board.js'), 'utf8');
   assert.ok(/aside, aside\.wide, #side\.wide \{ width: 100%/.test(css), 'el panel bajo la vista 3D ocupa el 100% (incluye #side.wide)');
-  assert.ok((board.match(/<span class="swn">/g) || []).length === 6, 'los 6 interruptores del Tablero llevan el nombre en .swn');
+  assert.ok((board.match(/<span class="swn">/g) || []).length === 7, 'los 7 interruptores del Tablero llevan el nombre en .swn');
   const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
   if (!CHROME || typeof WebSocket === 'undefined') { console.log('  ⚠ Prueba de PANTALLA omitida: no hay Chrome (o Node sin WebSocket) en este equipo. Solo se comprobó el texto del CSS.'); return; }
   const { boot, browser, stop, cleanup } = require('./screen')(T, CHROME);
@@ -28,13 +28,13 @@ module.exports = async (T) => {
       assert.ok(await b.until("document.querySelectorAll('#tabs button').length>=5"), w + ' px: carga');
       for (const tab of ['agents', 'board', 'reports', 'meetings', 'config']) {
         await b.ev(`document.querySelector('[data-tab=${tab}]').click()`);
-        assert.ok(await b.stable(`!document.querySelector('#tab-${tab}').hidden && (${tab !== 'board'} || document.querySelectorAll('#taskBoard .sw').length===6)`, 5), `${w} px ${tab}: se pinta`);
+        assert.ok(await b.stable(`!document.querySelector('#tab-${tab}').hidden && (${tab !== 'board'} || document.querySelectorAll('#taskBoard .sw').length===7)`, 5), `${w} px ${tab}: se pinta`);
         const m = await b.ev(MEAS);
         assert.ok(m.page <= m.W, `${w} px ${tab}: sin scroll horizontal (${m.page} > ${m.W})`);
         assert.deepStrictEqual(m.bad, [], `${w} px ${tab}: nada fuera de pantalla`);
         if (w <= 860) assert.ok(m.asideX === 0 && m.asideW === m.W, `${w} px ${tab}: el panel debajo ocupa el 100% (${m.asideW} de ${m.W})`);
         else assert.ok(m.asideX > 0 && m.asideW < m.W, `${w} px ${tab}: en modo ancho el panel va al lado`);
-        if (tab === 'board') { assert.strictEqual(m.nsw, 6, w + ' px: 6 interruptores'); assert.strictEqual(m.split, 0, w + ' px: ningún nombre de interruptor se parte en 2 líneas'); }
+        if (tab === 'board') { assert.strictEqual(m.nsw, 7, w + ' px: 7 interruptores'); assert.strictEqual(m.split, 0, w + ' px: ningún nombre de interruptor se parte en 2 líneas'); }
       }
       assert.deepStrictEqual(b.errors(), [], w + ' px: sin errores de JavaScript');
       await b.close();

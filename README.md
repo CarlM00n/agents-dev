@@ -592,6 +592,19 @@ Licencia: MIT.
 
 En «Necesitan tu decisión», **Aceptar**, **Devolver** y **Rechazar** abren una ventana con la pregunta del agente y un texto opcional (máximo 600 caracteres). Sin texto, todo funciona como antes. Con texto: al **aceptar** se crea una tarea «Continuar» con tu respuesta; al **devolver** el agente recibe su pregunta junto con ella; al **rechazar** el motivo le llega siempre. Agent Office no interrumpe a Claude: la respuesta llega con tu siguiente mensaje o, con el autopiloto, al terminar una respuesta. Si quien preguntó es una sesión sin registrar, hay que escribir desde la misma carpeta.
 
+## Copias en paralelo (apagado por defecto)
+
+Si hay una tarea en curso y otra pendiente del mismo puesto, Agent Office puede **sugerirle** a Claude lanzar una segunda instancia del mismo subagente, que se ve como «… Clon». Se activa en el Tablero, con «Copias en paralelo». **Gasta más tokens.**
+
+- Solo sugiere: Claude decide. No puede obligarlo ni impedir que lance más de dos (avisa si pasa).
+- No sugiere copia para Product Owner, Scrum Master, Ciberseguridad, Developer en Jefe ni Reporter, ni si una tarea es continuación de la otra, comparten archivos o dicen «depende» o «después de».
+- Con la opción encendida y 2 o más tareas del mismo agente, cada copia se ata a su tarea **solo** si su encargo lleva la marca `[tarea:ID]` (Agent Office se la pide a Claude). Sin la marca, o si una copia no avisa que terminó, la tarea **no** pasa a Hecho: queda en «Revísala» y la mueves tú.
+- Límites conocidos: apagar la opción mientras dos copias trabajan puede dar por hechas las dos al terminar una; y si creas otra tarea del mismo agente mientras una copia ya trabaja sin marca, esa puede quedar en «Revísala».
+- Los cambios hechos desde la terminal no se ven, así que el aviso de «dos editaron el mismo archivo» no lo detecta todo.
+- Si el proyecto tiene git, puede sugerir una carpeta aparte (worktree) por copia; los cambios no se juntan solos.
+
+**Límite:** probado con eventos simulados, no con un Claude Code real.
+
 ## Antigravity (EXPERIMENTAL, solo observa)
 
 Muestra en la oficina a los agentes de Google Antigravity (editor y CLI `agy`), con «origen: antigravity». **No lo controla**: no decide permisos, no le manda contexto y sus eventos no crean tareas, hallazgos ni planes. No depende de «Tu IA».

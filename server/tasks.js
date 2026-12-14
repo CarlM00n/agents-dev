@@ -11,7 +11,7 @@ const { nid } = require('./utils');
 const linkTask = (parent, child) => { if (parent && child) { child.parentId = parent.id; child.rootId = parent.rootId || parent.id; child.handoffFrom = parent.key || ''; } return child; };
 const pushTask = ({ parent, ...o }) => { const now = Date.now(); const t = { id: nid('t'), key: '', status: 'todo', source: 'auto', createdAt: now, updatedAt: now, delivered: false, ...o }; linkTask(parent, t); S.tasks.push(t); return t; };
 // La tarea que un agente está trabajando ahora (de ahí salen sus traspasos)
-const activeTaskFor = (key) => S.tasks.filter((t) => t.status === 'doing' && t.key && String(t.key).toLowerCase() === String(key || '').toLowerCase()).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+const activeTaskFor = (key, inst) => S.tasks.filter((t) => t.status === 'doing' && t.key && String(t.key).toLowerCase() === String(key || '').toLowerCase()).sort((a, b) => ((inst && b.inst === inst) - (inst && a.inst === inst)) || b.updatedAt - a.updatedAt)[0] || null;
 const saveTasks = () => { cleanDone(); save('tasks.json', S.tasks); scheduleCtxSync(); };
 // «Hecho» se limpia solo: apenas TODA la cadena de una tarea general (ella y sus subtareas) está terminada, sale del tablero.
 // Mientras quede una subtarea abierta, la tarea general se queda (así se ve en qué paso va). Lo borrado queda en doneLog para las reuniones.
@@ -39,16 +39,19 @@ function pruneTasks() {
 function mirrorTodos(agent, todos) {
   if (!Array.isArray(todos)) return;
   const key = assignKey(agent), now = Date.now();
-  const old = S.tasks.filter((t) => t.key === key && t.source === 'claude');
+  const todoOf = agent.kind === 'sub' ? agent.id : ''; // dos instancias iguales a la vez no se pisan las listas
+  const sibling = (id) => { const a = id && id !== todoOf && S.agents.get(id); return !!a && a.status !== 'done'; };
+  const replaced = (t) => t.key === key && t.source === 'claude' && !sibling(t.todoOf);
+  const old = S.tasks.filter(replaced);
   const next = [];
   for (const t of todos) {
     if (!t || !t.content) continue;
     const title = String(t.content).slice(0, 160);
     const status = t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'doing' : 'todo'; // las de Claude no pasan por revisión
     const prev = old.find((o) => o.title === title);
-    next.push(prev ? Object.assign(prev, { status, updatedAt: prev.status === status ? prev.updatedAt : now }) : { id: nid('t'), key, title, status, source: 'claude', createdAt: now, updatedAt: now, delivered: false });
+    next.push(prev ? Object.assign(prev, { todoOf, status, updatedAt: prev.status === status ? prev.updatedAt : now }) : { id: nid('t'), key, title, status, source: 'claude', createdAt: now, updatedAt: now, delivered: false, todoOf });
   }
-  S.tasks = S.tasks.filter((t) => !(t.key === key && t.source === 'claude')).concat(next);
+  S.tasks = S.tasks.filter((t) => !replaced(t)).concat(next);
   pruneTasks(); saveTasks();
 }
 // ------------------------------------------------------------------ el PO como verificador de puestos y equipos

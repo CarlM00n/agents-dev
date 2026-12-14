@@ -603,7 +603,7 @@ function syncAgents(S, t, dt) {
     o.ring.scale.setScalar(st === 'waiting' ? 1 + Math.sin(t * 6) * 0.12 : 1);
 
     // etiquetas: nombre, puesto y globo de estado
-    setSprite(o.nameSp, pillTexture((a.alias || a.name).slice(0, 18), 'rgba(10,14,25,.86)', '#e6ebf5'), 0.27);
+    setSprite(o.nameSp, pillTexture(AO.shortName(a), 'rgba(10,14,25,.86)', '#e6ebf5'), 0.27);
     const role = AO.roleOf(a);
     o.roleSp.visible = !!role;
     if (role) setSprite(o.roleSp, pillTexture(`${role.emoji ? role.emoji + ' ' : ''}${role.name}`, 'rgba(30,41,59,.85)', '#cbd5e1'), 0.21);
