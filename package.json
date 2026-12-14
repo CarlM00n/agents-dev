@@ -1,0 +1,56 @@
+{
+  "name": "agent-office",
+  "displayName": "Agent Office",
+  "description": "Oficina virtual 3D/2D para ver y organizar tus agentes y subagentes de Claude Code, dentro de VS Code o Antigravity.",
+  "version": "0.13.2",
+  "publisher": "agent-office-local",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.85.0", "node": ">=18" },
+  "categories": ["Visualization", "Other"],
+  "keywords": ["claude", "claude code", "agents", "subagents", "3d", "dashboard", "antigravity"],
+  "icon": "media/icon.png",
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "agentOffice.open", "title": "Abrir oficina en una pestaña", "category": "Agent Office" },
+      { "command": "agentOffice.focus", "title": "Mostrar el panel de la oficina", "category": "Agent Office" },
+      { "command": "agentOffice.openInBrowser", "title": "Abrir en el navegador", "category": "Agent Office" },
+      { "command": "agentOffice.installHooks", "title": "Instalar hooks de Claude Code", "category": "Agent Office" },
+      { "command": "agentOffice.removeHooks", "title": "Quitar hooks de Claude Code", "category": "Agent Office" },
+      { "command": "agentOffice.restart", "title": "Reiniciar servidor", "category": "Agent Office" }
+    ],
+    "viewsContainers": {
+      "panel": [{ "id": "agentOffice", "title": "Agent Office", "icon": "media/icon.svg" }]
+    },
+    "views": {
+      "agentOffice": [{ "type": "webview", "id": "agentOffice.view", "name": "Oficina" }]
+    },
+    "configuration": {
+      "title": "Agent Office",
+      "properties": {
+        "agentOffice.port": {
+          "type": "number",
+          "default": 4747,
+          "description": "Puerto local del servidor de la oficina. Si lo cambias, reinicia el servidor y vuelve a instalar los hooks."
+        },
+        "agentOffice.notifyWhenWaiting": {
+          "type": "boolean",
+          "default": true,
+          "description": "Avisar con una notificación cuando un agente necesita tu atención y la ventana del editor no está en primer plano."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "office": "node scripts/office.js",
+    "hooks": "node scripts/install-hooks.js",
+    "hooks:project": "node scripts/install-hooks.js --project",
+    "hooks:remove": "node scripts/install-hooks.js --uninstall",
+    "test": "node scripts/selftest.js && node scripts/ext-test.js",
+    "package": "npx @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository --skip-license",
+    "release": "npm test && npm run package"
+  }
+}

@@ -1,0 +1,12 @@
+.vscode/**
+scripts/**
+data/**
+**/ia-reports/**
+.gitignore
+**/*.bak-agent-office
+
+CLAUDE.md
+*.vsix
+.git/**
+.github/**
+CONTRIBUTING.md

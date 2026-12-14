@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Office</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+  <header>
+    <h1><span aria-hidden="true">🏢</span> Agent Office</h1>
+    <span id="conn" class="dot off"></span><span id="connText" class="mut">conectando…</span>
+    <div class="sp"></div>
+    <button id="btnSide" title="Mostrar u ocultar el panel lateral">☰ Panel</button>
+    <button id="btnView" title="Cambiar entre vista 3D y 2D">🧊 Ver en 3D</button>
+    <button id="btnFit" title="Centrar la vista (tecla C)">🎯 Centrar</button>
+    <button id="btnDemo" title="Muestra agentes de mentira trabajando unos segundos, para ver cómo se ve la oficina. No toca tus datos reales.">▶ Demo</button>
+    <button id="btnDemoClear" title="Quita al instante los agentes y tarjetas de la demo. No toca tus datos reales." hidden>🧹 Quitar demo</button>
+    <button id="btnEdit">✏️ Editar oficina</button>
+    <button id="btnHelp" title="Cómo se usa, paso a paso">❓ Ayuda</button>
+    <button id="btnClear" title="Quita todos los agentes de la vista">🧹 Limpiar</button>
+  </header>
+
+  <main>
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <canvas id="cv3" style="display:none"></canvas>
+      <div id="hint"></div>
+    </div>
+
+    <aside id="side">
+      <nav id="tabs" role="tablist" aria-label="Secciones">
+        <button data-tab="agents" role="tab" id="tabbtn-agents" aria-controls="tab-agents" aria-selected="true" class="on">Agentes</button>
+        <button data-tab="board" role="tab" id="tabbtn-board" aria-controls="tab-board" aria-selected="false" tabindex="-1">Tablero</button>
+        <button data-tab="reports" role="tab" id="tabbtn-reports" aria-controls="tab-reports" aria-selected="false" tabindex="-1">Reportes</button>
+        <button data-tab="meetings" role="tab" id="tabbtn-meetings" aria-controls="tab-meetings" aria-selected="false" tabindex="-1">Reuniones <span id="mtBadge" hidden aria-label="Hay algo nuevo">🔔</span></button>
+        <button data-tab="config" role="tab" id="tabbtn-config" aria-controls="tab-config" aria-selected="false" tabindex="-1">Ajustes</button>
+      </nav>
+
+      <section id="tab-agents" role="tabpanel" aria-labelledby="tabbtn-agents">
+        <div class="toolbar"><button id="btnAddAgent" class="primary" title="Registra un agente o subagente y asígnale tareas">＋ Agente o subagente</button> <button id="btnExportAll" title="Crea en tu IA el archivo de cada subagente registrado, para que los pueda usar por su nombre">📁 Crear todos en mi IA</button></div>
+        <div class="toolbar"><button id="btnCmds" title="Crea en tu Claude Code los atajos /PO-Plan, /tarea, /oficina y /revisar">⌨ Instalar comandos de chat</button> <span id="cmdMsg" class="mut small"></span></div>
+        <div id="editor" hidden></div>
+        <div id="dupBox"></div><ul id="agentList"></ul>
+      </section>
+
+      <section id="tab-board" role="tabpanel" aria-labelledby="tabbtn-board" hidden>
+        <div class="toolbar">
+          <button id="btnNewTask" class="primary">＋ Nueva tarea</button>
+          <select id="bFilter" title="Ver solo las tareas de un agente"></select>
+          <button id="clearDone" title="Borra las tareas de la columna Hecho">Limpiar “Hecho”</button>
+        </div>
+        <p class="mut small">Arrastra una tarjeta a otra columna para cambiar su estado.</p>
+        <div id="taskBoard"></div>
+        <details id="legacy"><summary>Historial automático (tarjetas antiguas, se limpian solas cada 5 min)</summary><div id="board"></div></details>
+      </section>
+
+      <section id="tab-reports" role="tabpanel" aria-labelledby="tabbtn-reports" hidden></section>
+      <section id="tab-meetings" role="tabpanel" aria-labelledby="tabbtn-meetings" hidden></section>
+
+      <section id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config" hidden>
+        <div id="providerBox"></div>
+        <p class="mut">Equipos y columnas en JSON. <code>match</code> es una expresión regular que se compara con el nombre del agente, su carpeta y su tipo de subagente.</p>
+        <textarea id="cfgText" spellcheck="false"></textarea>
+        <div class="row"><button id="cfgSave">Guardar ajustes</button><span id="cfgMsg" class="mut"></span></div>
+        <div class="row"><button id="ctxOpen" title="Guarda en el CLAUDE.md de tu proyecto qué es, para quién y qué no tocar">📝 Contexto del proyecto (CLAUDE.md)</button><span id="ctxState" class="mut small"></span></div>
+        <div class="cpbox" style="margin:10px 0;padding:8px 10px;border:1px solid var(--line,#8884);border-radius:8px">
+          <b>🗜 Compactar antes</b> <span class="mut small">(opcional)</span>
+          <p class="mut small">Claude Code compacta solo cuando se acerca al límite de su memoria. Con esto lo hace antes. Se pierde más detalle pero se gastan menos tokens; lo importante sigue en tu CLAUDE.md. Nunca se activa solo.</p>
+          <div class="row"><label class="small">Compactar cerca de <input id="cpValue" type="number" min="100000" max="1000000" step="10000" value="200000" style="width:110px"> tokens (entre 100000 y 1000000)</label> <button id="cpOn">Activar</button> <button id="cpOff">Volver a lo normal</button></div>
+          <span id="cpMsg" class="mut small"></span>
+        </div>
+        <div class="row"><button id="cfgSeed" title="Crea el Product Owner, Developer en Jefe, dev-fixer, QA, Scrum Master y Reporter (no repite los que ya existen)">👥 Agregar el equipo base para programar</button></div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" tabindex="-1"><button class="mx" id="mClose" title="Cerrar (Esc)" aria-label="Cerrar">×</button><div id="mbody"></div></div></div>
+  <script src="app.js"></script>
+  <script src="ui-modals.js"></script>
+  <script src="ui-help.js"></script>
+  <script src="ui-agents.js"></script>
+  <script src="ui-reports.js"></script>
+  <script src="ui-board.js"></script>
+  <script src="ui-meetings.js"></script>
+  <script src="ui-provider.js"></script>
+  <script src="ui-welcome.js"></script>
+  <script src="ui-extra.js"></script>
+  <script type="module" src="view3d.js"></script>
+</body>
+</html>

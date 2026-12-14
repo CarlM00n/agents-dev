@@ -1,0 +1,65 @@
+'use strict';
+// Rutas de tareas por agente y decisiones humanas (aceptar, devolver, rechazar).
+// NO encadena el flujo por sí sola (flow.js).
+const { assignKey, resolveAgent } = require('../agents');
+const { scheduleBroadcast } = require('../broadcast');
+const { decide } = require('../decisions');
+const { onTaskDone } = require('../flow');
+const { NEXT, send } = require('../http-util');
+const { webSrc } = require('../security');
+const { S } = require('../state');
+const { pruneTasks, routeTasks, saveTasks } = require('../tasks');
+const { nid } = require('../utils');
+
+const TASK_STATUS = new Set(['todo', 'doing', 'review', 'done']);
+module.exports = function (req, res, url, m, p, body) {
+  let mm;
+  // ---- pendientes por agente (checklist)
+  if (m === 'GET' && p === '/api/tasks') return send(res, 200, { tasks: S.tasks });
+  if (m === 'POST' && p === '/api/tasks') {
+    const title = String(body.title || '').trim().slice(0, 160);
+    if (!title) return send(res, 400, { error: 'falta "title"' });
+    const a = resolveAgent(String(body.agent || ''));
+    const key = a ? assignKey(a) : String(body.key || body.agent || '').trim().slice(0, 80); // vacío = sin asignar
+    const now = Date.now();
+    const t = { id: nid('t'), key, title, status: 'todo', source: webSrc(req), createdAt: now, updatedAt: now, delivered: false };
+    if (body.detail) t.detail = String(body.detail).slice(0, 2000);
+    if (body.needsDecision === true) { t.needsDecision = true; t.decisionQ = String(body.decisionQ || '').trim().slice(0, 200); }
+    S.tasks.push(t); routeTasks(); pruneTasks(); saveTasks(); scheduleBroadcast();
+    return send(res, 200, { ok: true, task: t });
+  }
+  // Decisión humana: aceptar, devolver o rechazar (sin importar en qué columna esté la tarea)
+  if (m === 'POST' && (mm = p.match(/^\/api\/tasks\/([^/]+)\/decision$/))) {
+    const r = decide(decodeURIComponent(mm[1]), body);
+    if (r.code === 200) scheduleBroadcast();
+    return send(res, r.code, r.body);
+  }
+  if ((mm = p.match(/^\/api\/tasks\/(.+)$/)) && p !== '/api/tasks/clear') {
+    const id = decodeURIComponent(mm[1]);
+    const t = S.tasks.find((x) => x.id === id);
+    if (!t) return send(res, 404, { error: 'pendiente no encontrado' });
+    if (m === 'PATCH') {
+      if (body.status !== undefined) {
+        if (!TASK_STATUS.has(body.status)) return send(res, 400, { error: 'status inválido' });
+        const was = t.status; t.status = body.status;
+        if (body.status === 'todo' && t.source !== 'claude') { t.delivered = false; if (was === 'review') { t.note = String(body.note || '').trim().slice(0, 200); t.summary = ''; t.actions = ''; } } // devuelta: vuelve a entregarse
+        if (body.status === 'doing' && was !== 'doing') t.startedAt = Date.now();
+        if (body.status === 'done') { t.note = ''; t.returnMode = ''; t.outcome = t.outcome || 'ok'; t.doneAt = Date.now(); t.decision = t.decision ? { ...t.decision, status: 'accepted' } : t.decision; }
+      }
+      if (typeof body.needsDecision === 'boolean') t.needsDecision = body.needsDecision;
+      if (typeof body.title === 'string' && body.title.trim()) t.title = body.title.trim().slice(0, 160);
+      if (body.agent !== undefined || body.key !== undefined) { // (re)asignar a otro agente, o dejar sin asignar
+        const who = body.agent ? resolveAgent(String(body.agent)) : null;
+        t.key = who ? assignKey(who) : String(body.key || '').trim().slice(0, 80);
+        t.delivered = false; if (t.status === 'doing') t.status = 'todo';
+      }
+      t.updatedAt = Date.now();
+      if (t.status === 'done') onTaskDone(t);
+      saveTasks(); scheduleBroadcast();
+      return send(res, 200, { ok: true });
+    }
+    if (m === 'DELETE') { S.tasks = S.tasks.filter((x) => x.id !== id); saveTasks(); scheduleBroadcast(); return send(res, 200, { ok: true }); }
+  }
+  if (m === 'POST' && p === '/api/tasks/clear') { S.tasks = S.tasks.filter((t) => t.status !== 'done'); saveTasks(); scheduleBroadcast(); return send(res, 200, { ok: true }); }
+  return NEXT;
+};

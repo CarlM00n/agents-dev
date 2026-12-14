@@ -1,0 +1,13 @@
+data/
+node_modules/
+*.bak-agent-office
+
+# Reportes generados por Agent Office
+ia-reports/
+
+# Paquetes, secretos y ajustes locales: no van al repositorio
+*.vsix
+*.zip
+.env*
+.claude/
+.DS_Store
