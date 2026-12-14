@@ -18,7 +18,7 @@ module.exports = async (T) => {
     if (py.status === 0) {
       const o = JSON.parse(py.stdout);
       assert.strictEqual(o.name, 'qa-tester'); assert.strictEqual(o.description, 'Usa "comillas" y saltos');
-      assert.strictEqual(o.developer_instructions, nasty.replace(/\r\n/g, '\n') + '\n'.slice(0, 0) + '', 'developer_instructions ida y vuelta');
+      assert.strictEqual(o.developer_instructions, nasty.replace(/\r\n/g, '\n') + '\n', 'developer_instructions ida y vuelta'); // TOML conserva el salto anterior al cierre """
     } else { // sin python3.11+: decodificador mínimo propio
       const m = /developer_instructions = """\n([\s\S]*)\n"""\n$/.exec(toml); assert.ok(m);
       const dec = m[1].replace(/\\(u[0-9A-F]{4}|.)/g, (_, c) => (c[0] === 'u' ? String.fromCharCode(parseInt(c.slice(1), 16)) : c === 't' ? '\t' : c));
