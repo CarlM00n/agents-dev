@@ -41,7 +41,7 @@ al terminar su respuesta). Más abajo está explicado paso a paso.
 ## 2. Instalar (2 minutos)
 
 1. Abre **VS Code** o **Antigravity**.
-2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.14.0.vsix`.
+2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.15.0.vsix`.
 3. Cuando pregunte, pulsa **Instalar** para añadir los *hooks* de Claude Code. Es lo que conecta a Claude con la
    oficina (modifica `~/.claude/settings.json`, con copia de seguridad, y no borra tus otros hooks).
 4. **Cierra y vuelve a abrir tus sesiones de Claude Code.** Ya aparecerán en la oficina.

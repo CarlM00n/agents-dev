@@ -54,7 +54,7 @@ Product Owner (General) · Developer en Jefe, dev-fixer y Diseñador UX/UI (Auto
 
 · 0.14.0 texto opcional (máx. 600) al Aceptar/Devolver/Rechazar (`server/decisions.js`); Antigravity experimental solo observador (`lib/antigravity.js`, `scripts/antigravity.js`); **copias en paralelo** apagadas por defecto (`settings.parallelCopies`, `server/parallel.js`, marca `[tarea:ID]`, «Clon»); un subagente `async_launched` ya no se cierra al lanzarse; la conexión SSE se abre al final de `ui-extra.js`; repo público con CI en GitHub (`.github/workflows/test.yml`). Sin probar con Claude Code real las marcas, ni con Antigravity real.
 
-· Después de 0.14.0: contexto, entregas e `ia-reports` separados por carpeta de proyecto (`server/project.js`; subcarpeta = mismo proyecto solo dentro de un repo git, HOME nunca es padre; lo antiguo sin carpeta queda en espera); Gemini/Antigravity en «Tu IA» (`server/gemini.js`, `public/ui-gemini.js`, `settings.gemini`); el hook de Antigravity usa un Node real. **Aprendido:** el bloque de contexto escribió datos de otro proyecto en este repo público: revisar `git diff CLAUDE.md` antes de cada commit.
+· 0.15.0: contexto, entregas e `ia-reports` separados por carpeta de proyecto (`server/project.js`; subcarpeta = mismo proyecto solo dentro de un repo git, HOME nunca es padre; lo antiguo sin carpeta queda en espera); Gemini/Antigravity en «Tu IA» (`server/gemini.js`, `public/ui-gemini.js`, `settings.gemini`); el hook de Antigravity usa un Node real. **Aprendido:** el bloque de contexto escribió datos de otro proyecto en este repo público: revisar `git diff CLAUDE.md` antes de cada commit.
 
 ## Pendiente / ideas
 - (hecho en 0.9.7) Los archivos del equipo base se crean solos al sembrar el equipo.

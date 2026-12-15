@@ -315,7 +315,7 @@ Límites conocidos (bajos): apagar la opción con dos copias trabajando puede ce
 
 Verificado con `npm test`, QA y Ciberseguridad con eventos simulados. **No** probado con Claude Code real. Pruebas automáticas en GitHub (Linux): en verde tras corregir la prueba del TOML de Codex.
 
-## Sin versión aún: Gemini y proyectos separados — HECHO
+## 0.15.0: Gemini y proyectos separados — HECHO
 
 - Gemini (Antigravity, experimental, solo observa) en Ajustes «Tu IA» y en la bienvenida.
 - Arreglo: contexto, reportes y entregas de tareas ya no mezclan proyectos; los reportes no pierden contenido antiguo.
