@@ -24,7 +24,7 @@ module.exports = async (T) => {
         let r = await K9('PUT', '/api/context', { what: 'Una tienda' });
         assert.ok(r.status === 500 && /proyecto/.test(r.error), 'sin carpeta de proyecto avisa: ' + r.error);
         assert.strictEqual((await K9('PUT', '/api/context', {})).status, 400, 'sin respuestas no guarda');
-        assert.strictEqual((await K9('GET', '/api/state')).settings.ctxSaved, true);
+        assert.strictEqual((await K9('GET', '/api/state')).settings.ctxSaved, false, 'sin saber de qué carpeta es, no se guarda');
         await hk9({ hook_event_name: 'UserPromptSubmit', prompt: 'hola' }); // fija la carpeta del proyecto (cwd temporal)
         // (a) el archivo no existe → se crea
         r = await K9('PUT', '/api/context', { what: 'Una tienda de zapatos', who: 'Gente con celular', tech: 'Node', rules: 'No tocar pagos' });
@@ -75,8 +75,9 @@ module.exports = async (T) => {
         // sin archivos temporales sueltos
         assert.ok(!fs.readdirSync(PROJ2).some((n) => /\.tmp$/.test(n)), 'sin temporales');
         // (e) decisiones y tareas abiertas, con tope de tamaño
-        await web9({ agent: 'qa-x', title: 'Probar el carrito de compras' });
-        for (let i = 0; i < 60; i++) await web9({ agent: 'qa-x', title: 'Tarea larga número ' + i + ' ' + 'x'.repeat(80) });
+        await web9({ agent: 'proyecto2', title: 'Probar el carrito de compras' });
+        for (let i = 0; i < 60; i++) await web9({ agent: 'proyecto2', title: 'Tarea larga número ' + i + ' ' + 'x'.repeat(80) });
+        await hk2({ hook_event_name: 'UserPromptSubmit', prompt: 'ok' }); // al entregarse quedan en este proyecto
         await K9('PUT', '/api/context', { what: 'A'.repeat(400), who: 'B'.repeat(400), tech: 'C'.repeat(400), rules: 'D'.repeat(400) });
         await wait(900); // el temporizador único actualiza solo
         t = rd(C2);
@@ -111,7 +112,8 @@ module.exports = async (T) => {
         const PROJ5 = path.join(D9, 'proyecto5'); fs.mkdirSync(PROJ5);
         fs.writeFileSync(path.join(PROJ5, 'CLAUDE.md'), '# Mis notas\nNo tocar.\n');
         await fetch(b9 + '/api/hook', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'c5', cwd: PROJ5, hook_event_name: 'UserPromptSubmit', prompt: 'marcas' }) });
-        await web9({ agent: 'qa-x', title: 'Hacer ' + S0 + ' raro ' + E0 + ' y <!-- agent-office:<!-- agent-office:x-->inicio --> listo' });
+        await web9({ agent: 'proyecto5', title: 'Hacer ' + S0 + ' raro ' + E0 + ' y <!-- agent-office:<!-- agent-office:x-->inicio --> listo' });
+        await fetch(b9 + '/api/hook', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'c5', cwd: PROJ5, hook_event_name: 'UserPromptSubmit', prompt: 'ok' }) });
         await K9('PUT', '/api/context', { what: 'Con marcas ' + S0 + E0 });
         const r5 = await K9('PUT', '/api/context', { what: 'Con marcas ' + S0 + E0 });
         const t6 = rd(path.join(PROJ5, 'CLAUDE.md'));

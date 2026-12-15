@@ -3,6 +3,7 @@
 // NO crea las tareas del plan (plan.js).
 const { poEntry, roleName, roleOfEntry, squadEntries } = require('./agents');
 const { scheduleCtxSync } = require('./context');
+const { fits, projDir, withDir } = require('./project');
 const { scheduleReportSync } = require('./reports');
 const { S, eco, save } = require('./state');
 const { nid } = require('./utils');
@@ -14,14 +15,14 @@ function parsePoPlan(prompt) {
   let m = /^\s*\/po-plan\b[ \t]*([\s\S]*)$/i.exec(raw) || /AGENT-OFFICE-PO-PLAN:[ \t]*([\s\S]*?)(?:\n\s*\n(?:El usuario pide|Sigue las instrucciones)|$)/.exec(raw);
   return m ? m[1].trim() : null;
 }
-function createPlanIdea(text) {
+function createPlanIdea(text, dir) {
   const clean = String(text || '').trim();
   if (!clean) return null;
   const title = clean.split(/\n/)[0].replace(/\s+/g, ' ').slice(0, 100);
   const body = clean.slice(0, 2000);
-  const dup = S.ideas.find((i) => i.viaCommand && i.text === body && Date.now() - i.createdAt < 120000); // el hook y el atajo no la duplican
+  const dup = S.ideas.find((i) => i.viaCommand && i.text === body && (i.dir || '') === (dir || '') && Date.now() - i.createdAt < 120000); // el hook y el atajo no la duplican
   if (dup) return { idea: dup, reused: true };
-  const idea = { id: nid('i'), title, text: body, status: 'new', delivered: false, createdAt: Date.now(), opinions: [], plan: '', taskIds: [], viaCommand: true };
+  const idea = { id: nid('i'), title, text: body, status: 'new', delivered: false, createdAt: Date.now(), opinions: [], plan: '', taskIds: [], viaCommand: true, ...withDir(dir) };
   S.ideas.push(idea); if (S.ideas.length > 100) S.ideas = S.ideas.slice(-100);
   saveIdeas();
   return { idea, reused: false };
@@ -66,7 +67,8 @@ function consultBrief() {
 }
 const ideasFor = (agent) => {
   const po = poEntry();
-  return S.ideas.filter((i) => i.status === 'new' && !i.delivered && (!po || i.viaCommand // /PO-Plan se entrega a quien lo escribió
+  const here = projDir(agent.cwd);
+  return S.ideas.filter((i) => i.status === 'new' && !i.delivered && i.dir !== null && (!i.dir || fits(i, here)) && (!po || i.viaCommand // /PO-Plan se entrega a quien lo escribió
     || (po.kind === 'sub' ? !po.parent || po.parent.toLowerCase() === agent.name.toLowerCase() : po.name.toLowerCase() === agent.name.toLowerCase())));
 };
 

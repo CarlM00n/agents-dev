@@ -605,9 +605,20 @@ Si hay una tarea en curso y otra pendiente del mismo puesto, Agent Office puede 
 
 **Límite:** probado con eventos simulados, no con un Claude Code real.
 
+## Cada proyecto por separado
+
+El bloque de contexto de `CLAUDE.md`, la guía al compactar y los reportes de `ia-reports/` reciben **solo lo de su propia carpeta**. La descripción del proyecto se guarda por carpeta. Lo que cambia respecto a antes:
+
+- Una subcarpeta cuenta como el mismo proyecto **solo si está dentro del mismo repositorio git**. Sin git, cada carpeta es un proyecto aparte.
+- Las tareas e ideas antiguas, sin carpeta, quedan en espera: se entregan con «Entregar» (o «↻ Volver a enviar» en las ideas) y no se escriben en ningún `CLAUDE.md`.
+- Antes de reescribir un reporte que perdería contenido se guarda una copia `.bak-agent-office` al lado (no se ve en la pestaña Reportes).
+- Lo que versiones anteriores ya hayan mezclado en un reporte no se separa solo: revísalo a mano, sobre todo antes de publicar un repositorio.
+
+**Límites conocidos:** si eliges como carpeta de reportes una que está **dentro** de un proyecto, los reportes de los demás proyectos no se escriben y no hay aviso. Con una carpeta externa compartida, los reportes anteriores sin nombre de proyecto se quedan ahí sin actualizarse.
+
 ## Antigravity (EXPERIMENTAL, solo observa)
 
-Muestra en la oficina a los agentes de Google Antigravity (editor y CLI `agy`), con «origen: antigravity». **No lo controla**: no decide permisos, no le manda contexto y sus eventos no crean tareas, hallazgos ni planes. No depende de «Tu IA».
+Muestra en la oficina a los agentes de Google Antigravity (editor y CLI `agy`), con «origen: antigravity». Se conecta en **Ajustes → Tu IA → Gemini** (o en la bienvenida), además de por consola. Probado con Antigravity IDE 2.10.0: llegan avisos aunque el editor no muestre el menú de hooks. **No lo controla**: no decide permisos, no le manda contexto y sus eventos no crean tareas, hallazgos ni planes. No depende de «Tu IA».
 
 ```bash
 node scripts/antigravity.js conectar   # añade el hook «agent-office» a ~/.gemini/config/hooks.json
@@ -615,7 +626,7 @@ node scripts/antigravity.js estado     # conectado, servidor y últimos eventos 
 node scripts/antigravity.js quitar     # quita solo lo de Agent Office
 ```
 
-Necesitas un servidor de **esta** versión del código (la extensión 0.13.2 no entiende estos eventos y los ignora): cierra VS Code y Antigravity, ejecuta `npm start` en esta carpeta, después `conectar` (con `--puerto N` si usas otro puerto) y abre Antigravity. `~/.agent-office/antigravity-events.log` guarda solo la hora, el nombre del evento y los nombres de los campos. **Límites:** el formato se tomó de la [documentación](https://antigravity.google/docs/hooks/); no se ha probado con un Antigravity real. Sin `PreToolUse` no se ve la herramienta hasta que termina, y no hay aviso de «te necesita».
+Necesitas un servidor de **esta** versión del código (la extensión 0.13.2 no entiende estos eventos y los ignora): cierra VS Code y Antigravity, ejecuta `npm start` en esta carpeta, después `conectar` (con `--puerto N` si usas otro puerto) y abre Antigravity. `~/.agent-office/antigravity-events.log` guarda solo la hora, el nombre del evento y los nombres de los campos. **Límites:** el formato se tomó de la [documentación](https://antigravity.google/docs/hooks/); el recorrido desde la pantalla no se ha probado con un Antigravity real. Sin `PreToolUse` no se ve la herramienta hasta que termina, y no hay aviso de «te necesita».
 
 ## Para desarrolladores: generar el .vsix
 

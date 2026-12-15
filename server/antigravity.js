@@ -9,7 +9,7 @@ const { S } = require('./state');
 const cleanId = (v) => String(v || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80);
 const cleanText = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, n);
 
-// Solo se aceptan si la persona ejecutó `node scripts/antigravity.js conectar` (marca en ~/.agent-office); no depende de «Tu IA».
+// Solo se aceptan si está conectado (desde «Tu IA» o con `node scripts/antigravity.js conectar`: la misma marca en ~/.agent-office).
 function handleAntigravity(p) {
   const ev = p.event, cid = cleanId(p.conversationId);
   if (!antigravity.isConnected() || !antigravity.EVENTS.includes(ev) || !cid) return false;

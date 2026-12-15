@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { scheduleBroadcast } = require('../broadcast');
-const { CTX_FIELDS, CTX_FIELD_MAX, ctxClean, hasCtx, scheduleCtxSync, writeProjectContext } = require('../context');
+const { CTX_FIELDS, CTX_FIELD_MAX, ctxClean, ctxFor, currentDir, hasCtx, saveProjectCtx, scheduleCtxSync, writeProjectContext } = require('../context');
 const { NEXT, send } = require('../http-util');
 const { REPORT_AREAS, listReportFiles, reportsRoot, syncReportFiles } = require('../reports');
 const { reportsDirError } = require('../security');
@@ -32,15 +32,18 @@ module.exports = function (req, res, url, m, p, body) {
   }
   // contexto del proyecto en CLAUDE.md (opt-in)
   if (m === 'GET' && p === '/api/context') {
-    const c = S.settings.projectCtx || {};
-    return send(res, 200, { ctx: Object.fromEntries(CTX_FIELDS.map(([k]) => [k, c[k] || ''])), fields: CTX_FIELDS, saved: hasCtx(), auto: S.settings.ctxAuto !== false, cwd: S.settings.reportsCwd || '', file: S.settings.reportsCwd ? path.join(S.settings.reportsCwd, 'CLAUDE.md') : '', info: S.ctxInfo.error ? { ...S.ctxInfo, path: S.settings.reportsCwd ? path.join(S.settings.reportsCwd, 'CLAUDE.md') : '' } : S.ctxInfo, max: CTX_FIELD_MAX });
+    const c = ctxFor(currentDir()) || {};
+    return send(res, 200, { old: S.settings.projectCtxOld && !hasCtx() ? Object.fromEntries(CTX_FIELDS.map(([k]) => [k, S.settings.projectCtxOld[k] || ''])) : null, ctx: Object.fromEntries(CTX_FIELDS.map(([k]) => [k, c[k] || ''])), fields: CTX_FIELDS, saved: hasCtx(), auto: S.settings.ctxAuto !== false, cwd: S.settings.reportsCwd || '', file: S.settings.reportsCwd ? path.join(S.settings.reportsCwd, 'CLAUDE.md') : '', info: S.ctxInfo.error ? { ...S.ctxInfo, path: S.settings.reportsCwd ? path.join(S.settings.reportsCwd, 'CLAUDE.md') : '' } : S.ctxInfo, max: CTX_FIELD_MAX });
   }
   if (m === 'PUT' && p === '/api/context') {
     const c = Object.fromEntries(CTX_FIELDS.map(([k]) => [k, ctxClean(body[k])]));
     if (!Object.values(c).some(Boolean)) return send(res, 400, { error: 'Escribe al menos una respuesta antes de guardar.' });
-    S.settings.projectCtx = { ...c, savedAt: Date.now() };
-    if (S.settings.ctxAuto === undefined) S.settings.ctxAuto = true; // se activa al guardar; se puede apagar
-    save('settings.json', S.settings);
+    const dir = currentDir(); // sin saber de qué carpeta es, no se guarda (writeProjectContext explica qué hacer)
+    if (dir) {
+      saveProjectCtx(dir, c);
+      if (S.settings.ctxAuto === undefined) S.settings.ctxAuto = true; // se activa al guardar; se puede apagar
+      save('settings.json', S.settings);
+    }
     const r = writeProjectContext(); scheduleBroadcast();
     return send(res, r.error ? 500 : 200, { ok: !r.error, error: r.error, path: r.path, wrote: r.wrote, auto: S.settings.ctxAuto !== false });
   }

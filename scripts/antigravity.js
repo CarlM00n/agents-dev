@@ -44,6 +44,7 @@ async function main(argv) {
     } else {
       const s = ag.status(), p = s.port || port;
       console.log(`Conectado: ${s.connected ? 'sí' : 'no'}\nHooks instalados: ${s.hooksInstalled ? 'sí' : 'no'} (${s.hooksFile})`);
+      for (const m of s.missing) console.log(`OJO: los hooks apuntan a una ruta que ya no existe: ${m}\n  Ejecuta «node scripts/antigravity.js conectar» otra vez.`);
       if (!s.readable) console.log('No pude leer tu hooks.json de Antigravity (¿error de formato?).');
       console.log(SERVER_MSG[await serverState(p)](p));
       console.log(s.lastEvents.length ? `Últimos eventos recibidos de Antigravity (${s.logFile}):\n  ${s.lastEvents.join('\n  ')}` : 'Todavía no ha llegado ningún evento de Antigravity.');

@@ -7,6 +7,7 @@ const { decide } = require('../decisions');
 const { onTaskDone } = require('../flow');
 const { NEXT, send } = require('../http-util');
 const { unbind } = require('../parallel');
+const { fits, projDir } = require('../project');
 const { webSrc } = require('../security');
 const { S } = require('../state');
 const { pruneTasks, routeTasks, saveTasks } = require('../tasks');
@@ -40,6 +41,8 @@ module.exports = function (req, res, url, m, p, body) {
     const t = S.tasks.find((x) => x.id === id);
     if (!t) return send(res, 404, { error: 'pendiente no encontrado' });
     if (m === 'PATCH') {
+      // la persona la mueve o la reasigna: una tarea antigua sin carpeta deja de estar en espera
+      if (t.dir === null && (body.status !== undefined || body.agent !== undefined || body.key !== undefined)) delete t.dir;
       if (body.status !== undefined) {
         if (!TASK_STATUS.has(body.status)) return send(res, 400, { error: 'status inválido' });
         const was = t.status; t.status = body.status;
@@ -54,6 +57,9 @@ module.exports = function (req, res, url, m, p, body) {
         const who = body.agent ? resolveAgent(String(body.agent)) : null;
         t.key = who ? assignKey(who) : String(body.key || '').trim().slice(0, 80);
         t.delivered = false; if (t.status === 'doing') t.status = 'todo';
+        // moverla a propósito a una sesión abierta en otro proyecto la cambia de carpeta
+        const to = who ? projDir(who.cwd) : '';
+        if (to && t.dir && !fits(t, to)) delete t.dir;
         unbind(t);
       }
       t.updatedAt = Date.now();

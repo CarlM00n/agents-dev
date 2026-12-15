@@ -4,6 +4,7 @@
 const { entryByRole, fixerKey, regKey, roleOfKey } = require('./agents');
 const { scheduleBroadcast } = require('./broadcast');
 const { EDIT_TOOLS } = require('./constants');
+const { fits } = require('./project');
 const { scheduleReportSync } = require('./reports');
 const { S, save } = require('./state');
 const { pushTask, saveTasks } = require('./tasks');
@@ -12,8 +13,8 @@ const { list3, plainText, plural } = require('./utils');
 // ------------------------------------------------------------ flujo de calidad: QA → Scrum/PO → dev-fixer → QA
 // Todas las tareas terminan en «Hecho». Solo pasan por «Tu decisión» las que de verdad necesitan una decisión humana.
 // "Editó 3 archivos (a.ts, b.ts y c.ts), ejecutó 2 comandos…" a partir de lo que hizo desde `since`
-function actionsSummary(key, since, inst) { // con instancia atada, solo cuenta lo que hizo ELLA (no su copia)
-  const mine = S.events.filter((e) => e.t >= since && e.type === 'tool' && (inst ? e.agentId === inst : String(e.key || e.agent).toLowerCase() === String(key).toLowerCase()));
+function actionsSummary(key, since, inst, dir) { // con instancia atada, solo cuenta lo que hizo ELLA (no su copia)
+  const mine = S.events.filter((e) => e.t >= since && e.type === 'tool' && (!dir || fits(e, dir)) && (inst ? e.agentId === inst : String(e.key || e.agent).toLowerCase() === String(key).toLowerCase()));
   if (!mine.length) return '';
   const files = [...new Set(mine.filter((e) => EDIT_TOOLS.has(e.tool) && e.detail).map((e) => e.detail))];
   const reads = mine.filter((e) => e.tool === 'Read').length, cmds = mine.filter((e) => e.tool === 'Bash').length;
@@ -31,7 +32,7 @@ const saveFlow = () => { save('workflow.json', S.flow); scheduleReportSync(); };
 const setFindings = (cont, status) => { for (const f of S.flow.findings) if (cont.findingIds.includes(f.id)) f.status = status; };
 function docsTask(version, what, parent) {
   const rep = entryByRole('writer');
-  if (S.tasks.some((t) => t.kind === 'docs' && t.version === version && t.status !== 'done')) return;
+  if (S.tasks.some((t) => t.kind === 'docs' && t.version === version && t.status !== 'done' && (!parent || (t.dir || '') === (parent.dir || '')))) return;
   pushTask({ key: rep ? regKey(rep) : '', title: `Actualizar ROADMAP.md y README.md (${version})`, detail: `Resume en ROADMAP.md y README.md lo avanzado: ${plainText(what, 200)}. Conserva lo que ya está escrito y añade lo nuevo bajo la versión «${version}».`, kind: 'docs', version, parent });
 }
 // Rechazo con marcha atrás: si la tarea ya cambió algo, el dev deshace SOLO eso y QA verifica que todo funcione.
@@ -50,7 +51,7 @@ function startRollback(t, reason) {
 function changedCode(t) {
   if (!t.startedAt) return false;
   const key = String(t.key).toLowerCase(), sid = t.deliveredTo;
-  return S.events.some((e) => e.t >= t.startedAt && e.type === 'tool' && EDIT_TOOLS.has(e.tool)
+  return S.events.some((e) => e.t >= t.startedAt && e.type === 'tool' && EDIT_TOOLS.has(e.tool) && (!t.dir || fits(e, t.dir))
     && (t.inst ? e.agentId === t.inst : String(e.key || e.agent).toLowerCase() === key || (sid && (e.agentId === sid || String(e.agentId).startsWith(sid + ':')))));
 }
 // Si el PO terminó su tarea sin entregar el plan (por ejemplo, corrigió él mismo), Agent Office arma las correcciones para el dev-fixer
@@ -119,7 +120,7 @@ function finishTasks(match, result) {
     if (t.status !== 'doing' || t.source === 'claude' || !match(t)) continue;
     delete t.lost;
     const who = t.inst && S.agents.get(t.inst); // emparejado sin confirmar: sus pasos podrían ser de otra instancia
-    t.summary = summary; t.actions = who && who.guess && !who.confirmed ? '' : actionsSummary(t.key, t.startedAt || now - 3600e3, t.inst); t.updatedAt = now;
+    t.summary = summary; t.actions = who && who.guess && !who.confirmed ? '' : actionsSummary(t.key, t.startedAt || now - 3600e3, t.inst, t.dir); t.updatedAt = now;
     if (t.needsDecision) { delete t.reply; t.status = 'review'; t.reviewAt = now; t.decision = { status: 'pending', q: t.decisionQ || 'Revisa lo que hizo el agente y decide.' }; }
     else { t.status = 'done'; t.outcome = 'ok'; t.doneAt = now; done.push(t); }
     n++;

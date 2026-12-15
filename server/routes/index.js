@@ -18,7 +18,8 @@ const rtCards = require('./cards');
 const rtCodex = require('./codex');
 const rtProvider = require('./provider');
 const rtAntigravity = require('./antigravity');
-const GROUPS = [rtEvents, rtAgents, rtSettings, rtIdeas, rtMeetings, rtReports, rtTasks, rtCards, rtCodex, rtProvider, rtAntigravity];
+const rtGemini = require('./gemini');
+const GROUPS = [rtEvents, rtAgents, rtSettings, rtIdeas, rtMeetings, rtReports, rtTasks, rtCards, rtCodex, rtProvider, rtAntigravity, rtGemini];
 async function api(req, res, url) {
   const m = req.method;
   const p = url.pathname;

@@ -16,17 +16,17 @@
       <details class="mtinfo" open><summary>ℹ️ ¿Cómo funcionan las reuniones?</summary>
         <p>Tú diriges la reunión, pero <b>los agentes escriben su propio reporte</b> (qué hicieron, qué sigue, qué los frena). Agent Office lo junta con lo que realmente hicieron:</p>
         <ol><li><b>Empieza</b> la reunión y pulsa <b>🗣 Pedir reporte a los agentes</b>.</li>
-        <li>Los agentes responden la próxima vez que Claude te conteste (con el 🤖 Autopiloto, solos al terminar). Se ve en la columna <b>💬 Reporte del agente</b>, junto a la tabla de lo que realmente hicieron.</li>
+        <li>${gmOnly() ? 'Con solo Gemini los agentes no reciben el pedido, porque Agent Office solo lo observa. Con Claude Code, responden' : 'Los agentes responden'} la próxima vez que Claude te conteste (con el 🤖 Autopiloto, solos al terminar). Se ve en la columna <b>💬 Reporte del agente</b>, junto a la tabla de lo que realmente hicieron.</li>
         <li>Tú escribes tu <b>resumen / bitácora de decisiones</b> y los <b>acuerdos</b>. Cada acuerdo con un agente elegido se convierte en <b>tarea</b>.</li>
         <li><b>Cierra</b>: queda el acta y, si lo dejas marcado, el resumen les llega a los agentes con su siguiente mensaje.</li></ol>
-        <p class="mut small">Claude solo responde cuando le escribes: por eso el reporte llega con tu siguiente mensaje, no al instante.</p></details>
+        <p class="mut small">${gmOnly() ? 'Gemini no recibe mensajes de Agent Office: la reunión solo muestra lo que se observó.' : 'Claude solo responde cuando le escribes: por eso el reporte llega con tu siguiente mensaje, no al instante.'}</p></details>
       <div id="mtHome">
         <h3>Empezar una reunión ahora</h3>
         <div class="mtstart">${Object.entries(MT).map(([k, [ic, n, d]]) => `<button data-start="${k}"><span class="mi">${ic}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
         <h3>Programar reuniones <small class="mut">(se activan con el interruptor)</small></h3>
         <div id="mtSched"></div>
         <div class="row"><select id="mtAddType">${Object.entries(MT).map(([k, [, n]]) => `<option value="${k}">${n}</option>`).join('')}</select><button id="mtAdd">＋ Programar otra</button></div>
-        <p class="mut small">A la hora, te avisa con una notificación en VS Code y un aviso aquí. Funciona mientras VS Code (o el servidor de Agent Office) esté abierto. Las reuniones no obligan a Claude a nada: arman el informe de lo que pasó y tú decides los acuerdos.</p>
+        <p class="mut small">A la hora, te avisa con una notificación en VS Code y un aviso aquí. Funciona mientras VS Code (o el servidor de Agent Office) esté abierto. Las reuniones no obligan a ${gmOnly() ? 'tu IA' : 'Claude'} a nada: arman el informe de lo que pasó y tú decides los acuerdos.</p>
         <h3>Reuniones anteriores</h3><div id="mtHist"></div>
         <details class="quick"><summary>📄 Resumen rápido del día (para copiar)</summary>
           <div class="row">Últimas <select id="sHours"><option>4</option><option selected>8</option><option>24</option><option>72</option></select> horas <button id="sGo">Generar</button> <button id="sCopy">Copiar</button></div>
@@ -130,7 +130,7 @@
   const askState = () => {
     const a = M.active; if (!a) return '';
     const got = Object.keys(a.reports || {}).length;
-    return a.askedAt ? `Pedido a ${(a.askedTo || []).length} agente(s) · <b>${got}</b> reporte(s) recibido(s). Les llega con tu siguiente mensaje en Claude Code (o solos, al terminar, si activas el 🤖 Autopiloto).` : 'Aún no se ha pedido. Los reportes los escriben los propios agentes.';
+    return gmOnly() ? 'Con solo Gemini el pedido no llega: Agent Office solo lo observa.' : a.askedAt ? `Pedido a ${(a.askedTo || []).length} agente(s) · <b>${got}</b> reporte(s) recibido(s). Les llega con tu siguiente mensaje en Claude Code (o solos, al terminar, si activas el 🤖 Autopiloto).` : 'Aún no se ha pedido. Los reportes los escriben los propios agentes.';
   };
   function renderLive() {
     $('#mtHome').hidden = !!M.active; const box = $('#mtLive'); box.hidden = !M.active;

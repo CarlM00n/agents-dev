@@ -57,10 +57,12 @@ module.exports = async (T) => {
       // si el proyecto es un repositorio git, ia-reports/ entra solo al .gitignore (una vez)
       const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-office-git-')); fs.mkdirSync(path.join(proj, '.git')); fs.writeFileSync(path.join(proj, '.gitignore'), 'node_modules/');
       await hook({ session_id: 's9g', cwd: proj, hook_event_name: 'UserPromptSubmit', prompt: 'hola' });
+      await hook({ session_id: 's9g', cwd: proj, hook_event_name: 'Stop', last_assistant_message: '```agent-office-findings\nversion: 1.3\n- [baja] Falta el icono del proyecto nuevo\n```' });
       await J('POST', '/api/reports/sync', {}); await J('POST', '/api/reports/sync', {});
       const gi = fs.readFileSync(path.join(proj, '.gitignore'), 'utf8');
       assert.ok(/node_modules\/\n/.test(gi) && gi.split('ia-reports/').length === 2, '.gitignore con ia-reports una sola vez: ' + gi);
-      assert.ok(fs.existsSync(path.join(proj, 'ia-reports', 'qa', '1-2.md')), 'reportes dentro del proyecto');
+      assert.ok(/icono del proyecto nuevo/.test(fs.readFileSync(path.join(proj, 'ia-reports', 'qa', '1-3.md'), 'utf8')), 'reportes dentro del proyecto');
+      assert.ok(!fs.existsSync(path.join(proj, 'ia-reports', 'qa', '1-2.md')), 'los hallazgos de otra carpeta no se escriben en este proyecto');
       await hook({ session_id: 's9g', cwd: '/proyectos/qa-flow', hook_event_name: 'UserPromptSubmit', prompt: 'vuelvo' });
       fs.rmSync(proj, { recursive: true, force: true });
     }

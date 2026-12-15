@@ -27,7 +27,7 @@ module.exports = async (T) => {
       const ours = j['agent-office'];
       assert.deepStrictEqual(Object.keys(ours), ['SessionStart', 'PreInvocation', 'PostToolUse', 'Stop'], 'sin PreToolUse');
       assert.strictEqual(ours.PostToolUse[0].matcher, '*');
-      assert.ok(ours.Stop[0].command === `node "${ag.scriptFile({ home: H })}" --antigravity --event=Stop` && ours.Stop[0].timeout > 0);
+      assert.ok(ours.Stop[0].command === `"${process.execPath}" "${ag.scriptFile({ home: H })}" --antigravity --event=Stop` && ours.Stop[0].timeout > 0);
       assert.ok(fs.existsSync(ag.scriptFile({ home: H })) && ag.isConnected({ home: H }));
       assert.strictEqual(ag.connect({ home: H }).changed, false, 'idempotente');
       ag.disconnect({ home: H });

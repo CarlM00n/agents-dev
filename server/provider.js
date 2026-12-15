@@ -12,6 +12,7 @@ const codex = require('../lib/codex');
 const hooksLib = require('../lib/hooks');
 const { agentFilePath, exportAgentFiles } = require('./agent-files');
 const { agentSpecs, codexInstall, hookScript } = require('./codex');
+const { geminiOn } = require('./gemini');
 const { S, save } = require('./state');
 const { DEFAULT_TEAM } = require('./team-base');
 const { slugify, tildeText } = require('./utils');
@@ -91,7 +92,7 @@ function exportTeam(list) {
   if (!list.length) return out;
   if (prov === 'none') { // sin IA: el equipo queda en el estado y los archivos se crean al conectar una IA
     S.settings.pendingExport = true; save('settings.json', S.settings);
-    out.deferred = true; out.notice = 'Tu equipo quedó guardado en Agent Office. Los archivos de los agentes se crean cuando conectes Claude Code o Codex.';
+    out.deferred = true; out.notice = 'Tu equipo quedó guardado en Agent Office. ' + (geminiOn() ? 'Con Gemini (experimental) Agent Office solo observa: no crea archivos de agentes. ' : '') + 'Los archivos de los agentes se crean cuando conectes Claude Code o Codex.';
     return out;
   }
   const check = (name, r, dir) => {
@@ -154,10 +155,11 @@ const exportFields = (exp) => (exp ? { exportOk: !!exp.ok, ...(exp.errors && exp
 
 // «Crear todos» / «Crear archivo» siguen la IA elegida: claude = .md (igual que siempre), codex = .toml, both = ambos, none = aviso sin escribir.
 const NONE_NOTICE = 'Elegiste «Aún no tengo ninguna»: no escribí ningún archivo. Elige Claude Code o Codex en Ajustes -> Tu IA y vuelve a pulsar el botón.';
+const GEMINI_NOTICE = 'Con Gemini (experimental) Agent Office solo observa: no escribí ningún archivo. Si conectas Claude Code o Codex en Ajustes -> Tu IA, vuelve a pulsar el botón.';
 function exportAll(list) {
   const prov = providerOf();
   if (prov === 'claude') return { status: 200, body: { ok: true, provider: prov, ...exportAgentFiles(list), dir: tildeText(path.dirname(agentFilePath({ slug: 'x' }))) } };
-  if (prov === 'none') return { status: 200, body: { ok: true, provider: prov, created: [], skipped: [], files: {}, deferred: true, notice: NONE_NOTICE, dir: '' } };
+  if (prov === 'none') return { status: 200, body: { ok: true, provider: prov, created: [], skipped: [], files: {}, deferred: true, notice: geminiOn() ? GEMINI_NOTICE : NONE_NOTICE, dir: '' } };
   const e = exportTeam(list), uniq = (k) => [...new Set(Object.values(e.files).flatMap((f) => f[k] || []))];
   const body = { ok: e.ok, provider: prov, created: uniq('created'), skipped: uniq('skipped'), files: e.files, errors: e.errors, notice: e.notice, dir: tildeText(prov === 'codex' ? codex.agentsDir() : path.dirname(agentFilePath({ slug: 'x' }))), ...(e.ok ? {} : { error: e.errors.join(' ') }) };
   return { status: e.ok ? 200 : 500, body };

@@ -48,18 +48,18 @@
   function pvRender() {
     const box = $('#providerBox'); if (!box) return;
     const cur = pvProvider(), wantCodex = cur === 'codex' || cur === 'both', wantClaude = cur === 'claude' || cur === 'both';
-    const sig = JSON.stringify([cur, pvInfo, pvIas, pvMsg, pvCMsg, pvNote, pvBusy]);
+    const sig = JSON.stringify([gmOn(), cur, pvInfo, pvIas, pvMsg, pvCMsg, pvNote, pvBusy]);
     if (sig === pvShown) return;
     if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text') return;
     const focusId = box.contains(document.activeElement) ? document.activeElement.id : '';
     const keepAg = $('#pvAgents') ? $('#pvAgents').checked : true;
     pvShown = sig;
     box.innerHTML = `<fieldset class="pv-fs"><legend><b>🤖 ¿Qué IA usas?</b></legend>
-      ${PV_OPTS.map(([v, name, help, tag]) => `<label class="pv-opt ${cur === v ? 'on' : ''}"><input type="radio" name="pvProv" value="${v}" id="pvR-${v}" ${cur === v ? 'checked' : ''}>
+      ${PV_OPTS.map(([v, n0, h0, tag]) => [v, v === 'none' && gmOn() ? 'Ni Claude Code ni Codex' : n0, v === 'none' && gmOn() ? 'Agent Office solo observará a Gemini (marcado abajo).' : h0, tag]).map(([v, name, help, tag]) => `<label class="pv-opt ${cur === v ? 'on' : ''}"><input type="radio" name="pvProv" value="${v}" id="pvR-${v}" ${cur === v ? 'checked' : ''}>
         <span><b>${name}</b>${v === 'claude' ? ' <span class="pv-tag ok">por defecto</span>' : ''}${tag ? ` <span class="pv-tag exp">${tag}</span>` : ''}<small>${help}</small></span></label>`).join('')}
     </fieldset>
     <p id="pvNote" class="small ${pvNoteBad ? 'warn' : 'ok'}" role="status" aria-live="polite">${esc(pvNote)}</p>
-    ${cur === 'none' ? '<p class="mut small">Sin una IA conectada no verás a nadie trabajar todavía. Elige Claude Code o Codex cuando quieras.</p>' : ''}
+    ${cur === 'none' && !gmOn() ? '<p class="mut small">Sin una IA conectada no verás a nadie trabajar todavía. Elige Claude Code o Codex cuando quieras.</p>' : ''}
     ${wantClaude ? pvClaudeHtml() : ''}
     ${wantCodex ? `<div class="pv-panel" id="pvPanel"><b>Tu IA: Codex</b>
       ${pvStatusHtml()}

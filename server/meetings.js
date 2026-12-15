@@ -4,6 +4,7 @@
 const { assignKey, regFor, regKey, resolveAssignee, roleFor, roleName, teamFor } = require('./agents');
 const { scheduleBroadcast } = require('./broadcast');
 const { EDIT_TOOLS, MEETING_TYPES } = require('./constants');
+const { fits, projDir, withDir, within } = require('./project');
 const { scheduleReportSync } = require('./reports');
 const { S, save } = require('./state');
 const { mdCell, nid, plainText, slugify } = require('./utils');
@@ -43,7 +44,7 @@ function meetingTick(now = new Date()) {
 // Tabla de la reunión: una fila por agente/subagente con lo hecho, en curso, pendiente y bloqueos desde `since`.
 // ---- Reporte propio de cada agente en la reunión (lo escriben ellos mismos en un bloque ```agent-office-meeting)
 const MT_FIELDS = { hecho: 'done', sigue: 'next', bloqueos: 'blockers', bloqueo: 'blockers' };
-function ingestMeetingReport(text) {
+function ingestMeetingReport(text, dir) {
   const a = S.meetings.active;
   if (!a) return 0;
   const m = /```agent-office-meeting[^\n]*\n([\s\S]*?)```/i.exec(String(text || ''));
@@ -55,7 +56,7 @@ function ingestMeetingReport(text) {
     if (!t) continue;
     const key = resolveAssignee(t[1]) || slugify(t[1]) || t[1].trim();
     if (!key) continue;
-    const rep = { done: '', next: '', blockers: '', at: Date.now() };
+    const rep = { done: '', next: '', blockers: '', at: Date.now(), ...withDir(dir) };
     for (const part of t[2].split('|')) {
       const f = /^\s*(hecho|sigue|bloqueos?)\s*:\s*(.*)$/i.exec(part);
       if (f) rep[MT_FIELDS[f[1].toLowerCase()]] = plainText(f[2], 240);
@@ -66,7 +67,7 @@ function ingestMeetingReport(text) {
   if (n) { saveMeetings(); scheduleBroadcast(); }
   return n;
 }
-const rowsFor = (a) => meetingRows(a.sinceTs).map((r) => ({ ...r, report: (a.reports || {})[String(r.key).toLowerCase()] || null }));
+const rowsFor = (a, root) => meetingRows(a.sinceTs, root).map((r) => ({ ...r, report: (a.reports || {})[String(r.key).toLowerCase()] || null }));
 // Lo que se le entrega a un agente principal cuando hay reunión con reporte pedido, o un resumen compartido
 function meetingContextFor(agent) {
   const lines = [], a = S.meetings.active;
@@ -78,14 +79,17 @@ function meetingContextFor(agent) {
     saveMeetings();
   }
   const b = S.meetings.brief;
-  if (b && Date.now() - b.at < 3 * 86400e3 && !(b.deliveredTo || []).includes(agent.id)) {
+  if (b && (!b.dir || fits(b, projDir(agent.cwd))) && Date.now() - b.at < 3 * 86400e3 && !(b.deliveredTo || []).includes(agent.id)) {
     b.deliveredTo = [...(b.deliveredTo || []), agent.id];
     lines.push(`Contexto de Agent Office: resumen de la reunión «${b.name}» escrito por el usuario (tenlo en cuenta en tus decisiones):`, b.text);
     saveMeetings();
   }
   return lines;
 }
-function meetingRows(since) {
+// `root` = carpeta de un proyecto: solo entra lo suyo (para el .md de ia-reports). Sin `root`, toda la oficina (la pantalla).
+function meetingRows(since, root) {
+  const mineOnly = (x) => !root || within(x.dir, root);
+  const tasks = S.tasks.filter(mineOnly), doneLog = S.doneLog.filter(mineOnly), events = S.events.filter(mineOnly);
   const people = new Map(), byKey = new Map();
   const add = (key, kind, name) => {
     const k = String(key).toLowerCase();
@@ -98,18 +102,19 @@ function meetingRows(since) {
   };
   for (const r of S.registry) { const p = add(regKey(r), r.kind, r.name); p.registered = true; p.kind = r.kind; p.name = r.name; }
   for (const a of S.agents.values()) {
+    if (root && !within(projDir(a.cwd), root)) continue;
     const reg = regFor(a), p = add(assignKey(a), a.kind, reg ? reg.name : (a.kind === 'sub' ? a.subagentType || a.name : a.name));
     p.live = true; p.status = a.status; p.detail = a.detail || '';
   }
-  for (const d of S.doneLog) if (d.at >= since) add(d.key, 'main', d.key);
-  for (const t of S.tasks) if (t.status !== 'done' || t.updatedAt >= since) add(t.key, 'main', t.key);
-  for (const e of S.events) if (e.t >= since) add(e.key || e.agent, 'main', e.agent);
-  for (const t of S.tasks) {
+  for (const d of doneLog) if (d.at >= since) add(d.key, 'main', d.key);
+  for (const t of tasks) if (t.status !== 'done' || t.updatedAt >= since) add(t.key, 'main', t.key);
+  for (const e of events) if (e.t >= since) add(e.key || e.agent, 'main', e.agent);
+  for (const t of tasks) {
     const p = byKey.get(String(t.key).toLowerCase());
     if (t.status === 'done') { if (t.updatedAt >= since) p.done.push(t.title); } else if (t.status === 'doing') p.doing.push(t.title); else p.todo.push(t.title);
   }
-  for (const d of S.doneLog) if (d.at >= since) byKey.get(String(d.key).toLowerCase()).done.push(d.title);
-  for (const e of S.events) {
+  for (const d of doneLog) if (d.at >= since) byKey.get(String(d.key).toLowerCase()).done.push(d.title);
+  for (const e of events) {
     if (e.t < since) continue;
     const p = byKey.get(String(e.key || e.agent).toLowerCase());
     if (e.type === 'tool') { p.actions++; if (EDIT_TOOLS.has(e.tool) && e.detail && !p.files.includes(e.detail)) p.files.push(e.detail); }
@@ -120,7 +125,7 @@ function meetingRows(since) {
     const like = { name: p.key, kind: p.kind, subagentType: p.kind === 'sub' ? p.key : '', cwd: '' };
     const role = roleFor(like);
     return { ...p, files: p.files.slice(0, 8), results: p.results.slice(-2), role, roleName: roleName(role), team: teamFor(like), blocked: p.status === 'waiting' };
-  }).filter((p) => p.registered || p.live || p.done.length || p.doing.length || p.todo.length || p.actions)
+  }).filter((p) => (p.registered && !root) || p.live || p.done.length || p.doing.length || p.todo.length || p.actions)
     .sort((a, b) => teamIdx(a.team) - teamIdx(b.team) || roleIdx(a.role) - roleIdx(b.role) || (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'main' ? -1 : 1));
 }
 const teamIdx = (id) => { const i = S.config.teams.findIndex((t) => t.id === id); return i < 0 ? 999 : i; };
@@ -142,4 +147,10 @@ function meetingMd(m) {
   return lines.join('\n');
 }
 
-module.exports = { DEFAULT_SCHEDULE, ingestMeetingReport, meetingContextFor, meetingMd, meetingTick, rowsFor, sanitizeSchedule, saveMeetings };
+// El .md que se guarda en ia-reports del proyecto: solo sus tareas y reportes
+function meetingMdFor(entry, root) {
+  const rows = rowsFor(entry, root).map((r) => (r.report && !within(r.report.dir, root) ? { ...r, report: null } : r));
+  return meetingMd({ ...entry, rows });
+}
+
+module.exports = { meetingMdFor, DEFAULT_SCHEDULE, ingestMeetingReport, meetingContextFor, meetingMd, meetingTick, rowsFor, sanitizeSchedule, saveMeetings };

@@ -1,6 +1,7 @@
 'use strict';
 // Agentes activos y registro de agentes/subagentes: puestos, equipos, claves y búsqueda por puesto, y el registro de actividad.
 // NO crea archivos en ~/.claude ni reparte tareas.
+const { projDir, withDir } = require('./project');
 const { S, save } = require('./state');
 const { cleanList, nid, slugify } = require('./utils');
 
@@ -104,7 +105,7 @@ function upsertAgent(id, init = {}) {
 const subsOf = (mainId) => [...S.agents.values()].filter((a) => a.parentId === mainId);
 
 function log(a, type, tool, detail, full) {
-  S.events.push({ t: Date.now(), agentId: a.id, agent: a.name, key: assignKey(a), team: teamFor(a), role: roleFor(a), type, tool: tool || '', detail: detail || '', full: full || '' });
+  S.events.push({ t: Date.now(), agentId: a.id, agent: a.name, key: assignKey(a), team: teamFor(a), role: roleFor(a), type, tool: tool || '', detail: detail || '', full: full || '', ...withDir(projDir(a.cwd)) });
   if (S.events.length > 1500) S.events = S.events.slice(-1000);
   save('events.json', S.events);
 }

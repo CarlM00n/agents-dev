@@ -7,6 +7,7 @@ const { moveCard } = require('./cards');
 const { finishTasks } = require('./flow');
 const { saveIdeas } = require('./ideas');
 const par = require('./parallel');
+const { fits, projDir, withDir } = require('./project');
 const { S, save } = require('./state');
 const { pushTask, saveTasks } = require('./tasks');
 const { plainText } = require('./utils');
@@ -16,7 +17,7 @@ const bgCap = () => Number(process.env.OFFICE_BG_CAP_MS) || 30 * 60e3;
 const isBgActive = (s) => s.kind === 'sub' && s.source !== 'codex' && s.status === 'working' && !s.stopped && (s.bg || !!s.agentId); // Codex solo observa: sus subagentes nunca cuentan como segundo plano
 // Una tarea con dueño de sesión (deliveredTo) solo la cierra esa sesión; sin él, se cierra por el nombre del agente como antes
 // Un agente de Codex (cx:) nunca cierra tareas de sesiones de Claude: solo las entregadas a su propio id.
-const sessionMatch = (main) => (t) => t.source !== 'subagent' && !t.lost && (main.source === 'codex' ? t.deliveredTo === main.id : t.deliveredTo ? t.deliveredTo === main.id : String(t.key).toLowerCase() === main.name.toLowerCase());
+const sessionMatch = (main) => (t) => t.source !== 'subagent' && !t.lost && (main.source === 'codex' ? t.deliveredTo === main.id : t.deliveredTo ? t.deliveredTo === main.id : String(t.key).toLowerCase() === main.name.toLowerCase() && (!t.dir || fits(t, projDir(main.cwd))));
 function syncBgSubtasks(main, active) {
   if (main.source === 'codex') return; // Codex no crea subtareas ni marca tareas en segundo plano
   active = active.filter((s) => s.source !== 'codex'); if (!active.length) return;
@@ -24,7 +25,7 @@ function syncBgSubtasks(main, active) {
   const parent = mine.find((t) => !t.parentId) || mine[0] || null;
   for (const s of active) {
     if (S.tasks.some((t) => t.source === 'subagent' && t.subId === s.id && t.status === 'doing')) continue;
-    pushTask({ key: assignKey(s), title: 'En segundo plano: ' + (s.task || s.name), status: 'doing', source: 'subagent', subId: s.id, sessionId: main.id, delivered: true, flowed: true, startedAt: now, parent });
+    pushTask({ key: assignKey(s), title: 'En segundo plano: ' + (s.task || s.name), status: 'doing', source: 'subagent', subId: s.id, sessionId: main.id, delivered: true, flowed: true, startedAt: now, parent, ...(parent ? {} : withDir(projDir(main.cwd))) });
   }
   for (const t of mine) { t.bg = true; t.sessionId = main.id; t.summary = `En segundo plano: esperando a ${active.length} subagente${active.length === 1 ? '' : 's'}.`; t.updatedAt = now; }
   saveTasks(); scheduleBroadcast();
@@ -56,7 +57,7 @@ function finishSub(id, result, end = 'sweep') {
   closeTasksOf(s, result, end);
   log(s, 'done', '', s.task || s.name);
   if (s.result) log(s, 'result', '', s.result);
-  const reg = regFor(s), open = S.ideas.filter((i) => i.status === 'analyzing');
+  const reg = regFor(s), open = S.ideas.filter((i) => i.status === 'analyzing' && (!i.dir || fits(i, projDir(s.cwd))));
   const opinion = plainText(result, 420);
   if (reg && opinion && open.length && roleOfEntry(reg) !== 'po' && s.source !== 'codex') { // lo que respondió un integrante del squad (no el PO) queda como su opinión
     open[open.length - 1].opinions.push({ key: regKey(reg), name: reg.name, text: opinion, t: Date.now() });
@@ -70,6 +71,7 @@ function closeTasksOf(s, result, end) {
   const key = assignKey(s).toLowerCase();
   const sameType = (t) => {
     if (s.source === 'codex' && t.deliveredTo !== s.parentId && t.deliveredTo !== s.id) return false;
+    if (!t.deliveredTo && t.dir && !fits(t, projDir(s.cwd))) return false; // misma clave en otro proyecto
     const o = t.deliveredTo && S.agents.get(t.deliveredTo);
     return t.key.toLowerCase() === key && !(o && o.kind === 'main' && o.id !== s.parentId);
   };

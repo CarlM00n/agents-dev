@@ -6,6 +6,7 @@ const path = require('path');
 const { hasAgentFile } = require('./agent-files');
 const { assignKey, regFor, regKey, roleName, roleOfEntry, subsOf } = require('./agents');
 const { EDIT_TOOLS } = require('./constants');
+const { fits, projDir } = require('./project');
 const { S, eco, save } = require('./state');
 
 const SINGLE_ROLES = new Set(['po', 'scrum', 'sec', 'lead', 'writer']); // puestos que nunca tienen copia
@@ -159,7 +160,7 @@ const pairOf = (c) => [c.current.id, c.waiting.id].sort().join('+');
 const wasHinted = (c) => (S.settings.parallelHinted || []).includes(pairOf(c));
 function candidates(sid) {
   const out = [], seenRole = new Set();
-  const open = S.tasks.filter((t) => isTracked(t) && !t.lost && (t.status === 'todo' || t.status === 'doing') && t.kind !== 'decision' && (!sid || !t.deliveredTo || t.deliveredTo === sid));
+  const open = S.tasks.filter((t) => isTracked(t) && !t.lost && (t.status === 'todo' || t.status === 'doing') && t.kind !== 'decision' && (!sid || (t.deliveredTo ? t.deliveredTo === sid : !t.dir || fits(t, projDir((S.agents.get(sid) || {}).cwd)))));
   for (const r of S.registry) {
     if (r.kind !== 'sub') continue;
     const role = roleOfEntry(r);

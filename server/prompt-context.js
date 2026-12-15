@@ -7,6 +7,7 @@ const { addCtxStat } = require('./context');
 const { consultBrief, ideaBrief, ideasFor, saveIdeas } = require('./ideas');
 const { meetingContextFor } = require('./meetings');
 const { MARK_HELP, mark, needsMark, noteMarked, parallelHint, pendingMarks, quoted, unbind } = require('./parallel');
+const { fits, projDir, within } = require('./project');
 const { S, eco } = require('./state');
 const { routeTasks, saveTasks } = require('./tasks');
 const { DECISION_PROTOCOL, DECISION_SHORT, roleProtocol } = require('./team-base');
@@ -18,7 +19,8 @@ const { plainText, slugify } = require('./utils');
 function pendingContextFor(agent, { auto = false } = {}) {
   routeTasks();
   const key = assignKey(agent), now = Date.now();
-  const fresh = (k) => S.tasks.filter((t) => t.key === k && t.source !== 'claude' && t.status === 'todo' && !t.delivered);
+  const here = projDir(agent.cwd); // lo de otro proyecto no se entrega aquí
+  const fresh = (k) => S.tasks.filter((t) => t.key === k && t.source !== 'claude' && t.status === 'todo' && !t.delivered && t.dir !== null && (!t.dir || fits(t, here))); // null = antigua: espera a que la persona la libere
   const mine = fresh(key);
   const forSubs = [];
   for (const r of S.registry) {
@@ -40,8 +42,8 @@ function pendingContextFor(agent, { auto = false } = {}) {
     return only;
   }
   const delivered = [...mine, ...forSubs.map(([, t]) => t), ...forMains.map(([, t]) => t)];
-  for (const t of delivered) { unbind(t); t.delivered = true; t.status = 'doing'; t.updatedAt = now; t.startedAt = now; t.deliveredTo = agent.id; }
-  for (const i of newIdeas) { i.delivered = true; i.deliveredAt = now; i.status = 'analyzing'; }
+  for (const t of delivered) { unbind(t); t.delivered = true; t.status = 'doing'; t.updatedAt = now; t.startedAt = now; t.deliveredTo = agent.id; if (here && t.dir === undefined) t.dir = here; }
+  for (const i of newIdeas) { i.delivered = true; i.deliveredAt = now; i.status = 'analyzing'; if (here && i.dir === undefined) i.dir = here; }
   saveTasks(); if (newIdeas.length) saveIdeas();
   const lines = [];
   const returnBrief = (t) => {
@@ -103,7 +105,10 @@ function parallelLines(agent, keys, inline) {
 }
 // Prompt copiable con los pendientes abiertos de un agente (para pegarlo a mano en Claude Code).
 function promptFor(key) {
-  const open = S.tasks.filter((t) => t.key === key && t.status !== 'done');
+  let open = S.tasks.filter((t) => t.key === key && t.status !== 'done');
+  // si hay pendientes de varios proyectos, el texto copiable lleva solo los del proyecto actual (y los que aún no tienen carpeta)
+  const cur = projDir(S.settings.reportsCwd);
+  if (new Set(open.map((t) => t.dir).filter(Boolean)).size > 1) open = open.filter((t) => !t.dir || within(t.dir, cur));
   if (!open.length) return '';
   const r = S.registry.find((x) => x.kind === 'sub' && x.slug === key);
   const rn = r && roleName(S.config.assignments[r.slug] || r.role);

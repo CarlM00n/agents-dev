@@ -4,14 +4,15 @@
 const { assignKey, keyExists, pickByRole, regKey, roleName } = require('./agents');
 const { scheduleBroadcast } = require('./broadcast');
 const { scheduleCtxSync } = require('./context');
+const { fits, projDir, related, withDir } = require('./project');
 const { S, eco, save } = require('./state');
 const { nid } = require('./utils');
 
 // Traspaso entre agentes: la tarea nueva queda como SUBTAREA de la tarea general (parentId/rootId) y asignada a quien sigue en el flujo.
-const linkTask = (parent, child) => { if (parent && child) { child.parentId = parent.id; child.rootId = parent.rootId || parent.id; child.handoffFrom = parent.key || ''; } return child; };
+const linkTask = (parent, child) => { if (parent && child) { child.parentId = parent.id; child.rootId = parent.rootId || parent.id; child.handoffFrom = parent.key || ''; if (child.dir === undefined && parent.dir !== undefined) child.dir = parent.dir; } return child; };
 const pushTask = ({ parent, ...o }) => { const now = Date.now(); const t = { id: nid('t'), key: '', status: 'todo', source: 'auto', createdAt: now, updatedAt: now, delivered: false, ...o }; linkTask(parent, t); S.tasks.push(t); return t; };
 // La tarea que un agente está trabajando ahora (de ahí salen sus traspasos)
-const activeTaskFor = (key, inst) => S.tasks.filter((t) => t.status === 'doing' && t.key && String(t.key).toLowerCase() === String(key || '').toLowerCase()).sort((a, b) => ((inst && b.inst === inst) - (inst && a.inst === inst)) || b.updatedAt - a.updatedAt)[0] || null;
+const activeTaskFor = (key, inst, dir) => S.tasks.filter((t) => t.status === 'doing' && (!dir || fits(t, dir)) && t.key && String(t.key).toLowerCase() === String(key || '').toLowerCase()).sort((a, b) => ((inst && b.inst === inst) - (inst && a.inst === inst)) || b.updatedAt - a.updatedAt)[0] || null;
 const saveTasks = () => { cleanDone(); save('tasks.json', S.tasks); scheduleCtxSync(); };
 // «Hecho» se limpia solo: apenas TODA la cadena de una tarea general (ella y sus subtareas) está terminada, sale del tablero.
 // Mientras quede una subtarea abierta, la tarea general se queda (así se ve en qué paso va). Lo borrado queda en doneLog para las reuniones.
@@ -24,7 +25,7 @@ function cleanDone() {
   const drop = new Set();
   for (const g of groups.values()) if (g.every(finished)) g.forEach((t) => drop.add(t));
   if (!drop.size) return 0;
-  for (const t of drop) S.doneLog.push({ id: t.id, key: t.key, title: t.title, at: t.doneAt || t.updatedAt || now, outcome: t.outcome || 'ok', source: t.source || '' });
+  for (const t of drop) S.doneLog.push({ id: t.id, key: t.key, title: t.title, at: t.doneAt || t.updatedAt || now, outcome: t.outcome || 'ok', source: t.source || '', ...withDir(t.dir) });
   S.doneLog = S.doneLog.slice(-300); save('donelog.json', S.doneLog);
   S.tasks = S.tasks.filter((t) => !drop.has(t));
   return drop.size;
@@ -41,17 +42,20 @@ function mirrorTodos(agent, todos) {
   const key = assignKey(agent), now = Date.now();
   const todoOf = agent.kind === 'sub' ? agent.id : ''; // dos instancias iguales a la vez no se pisan las listas
   const sibling = (id) => { const a = id && id !== todoOf && S.agents.get(id); return !!a && a.status !== 'done'; };
-  const replaced = (t) => t.key === key && t.source === 'claude' && !sibling(t.todoOf);
-  const old = S.tasks.filter(replaced);
+  const here = projDir(agent.cwd), titles = new Set(todos.map((t) => String((t && t.content) || '').slice(0, 160)));
+  // otra carpeta con el mismo nombre es otro proyecto: su lista no se toca. Las antiguas (sin carpeta) solo se recogen si vienen en la lista.
+  const sameList = (t) => t.todoBy === agent.id || (t.dir ? !!here && related(t.dir, here) : t.dir === null ? titles.has(t.title) : true);
+  const old = S.tasks.filter((t) => t.key === key && t.source === 'claude' && !sibling(t.todoOf) && sameList(t));
+  const gone = new Set(old);
   const next = [];
   for (const t of todos) {
     if (!t || !t.content) continue;
     const title = String(t.content).slice(0, 160);
     const status = t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'doing' : 'todo'; // las de Claude no pasan por revisión
     const prev = old.find((o) => o.title === title);
-    next.push(prev ? Object.assign(prev, { todoOf, status, updatedAt: prev.status === status ? prev.updatedAt : now }) : { id: nid('t'), key, title, status, source: 'claude', createdAt: now, updatedAt: now, delivered: false, todoOf });
+    next.push(prev ? Object.assign(prev, { todoOf, todoBy: agent.id, ...withDir(here), status, updatedAt: prev.status === status ? prev.updatedAt : now }) : { id: nid('t'), key, title, status, source: 'claude', createdAt: now, updatedAt: now, delivered: false, todoOf, todoBy: agent.id, ...withDir(here) });
   }
-  S.tasks = S.tasks.filter((t) => !replaced(t)).concat(next);
+  S.tasks = S.tasks.filter((t) => !gone.has(t)).concat(next);
   pruneTasks(); saveTasks();
 }
 // ------------------------------------------------------------------ el PO como verificador de puestos y equipos
@@ -101,7 +105,7 @@ function chatTaskFor(main, prompt, poPlanText) {
   const title = (poPlanText !== null && poPlanText !== undefined ? 'PO-Plan: ' : '') + txt.slice(0, 110);
   const dup = S.tasks.find((t) => t.source === 'chat' && t.key === key && t.deliveredTo === main.id && t.title === title && now - t.createdAt < 60000);
   if (dup) return dup;
-  const t = { id: nid('t'), key, title, detail: txt.length > 110 ? txt.slice(0, 600) : '', status: 'doing', source: 'chat', delivered: true, deliveredTo: main.id, createdAt: now, updatedAt: now, startedAt: now };
+  const t = { id: nid('t'), key, title, detail: txt.length > 110 ? txt.slice(0, 600) : '', status: 'doing', source: 'chat', delivered: true, deliveredTo: main.id, createdAt: now, updatedAt: now, startedAt: now, ...withDir(projDir(main.cwd)) };
   S.tasks.push(t); pruneTasks(); saveTasks();
   return t;
 }

@@ -11,6 +11,7 @@ const { finishTasks } = require('./flow');
 const { createPlanIdea, parsePoPlan, saveIdeas } = require('./ideas');
 const { ingestBlocks } = require('./plan');
 const par = require('./parallel');
+const { projDir } = require('./project');
 const { pendingContextFor } = require('./prompt-context');
 const { S, save } = require('./state');
 const { chatTaskFor, mirrorTodos, saveTasks } = require('./tasks');
@@ -78,7 +79,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
       const poPlanText = cx ? null : parsePoPlan(p.prompt); // Codex no crea ideas con /PO-Plan
       let reuseNote = '';
       if (poPlanText !== null) {
-        const r = poPlanText ? createPlanIdea(poPlanText) : null;
+        const r = poPlanText ? createPlanIdea(poPlanText, projDir(cwd)) : null;
         if (r) {
           log(main, 'prompt', '', r.reused ? 'PO-Plan: se reutiliza la idea que ya estaba' : 'PO-Plan: idea enviada al Product Owner', r.idea.title);
           if (r.reused) reuseNote = `Contexto de Agent Office: esa idea de /PO-Plan ya estaba registrada hace poco (id ${r.idea.id}), se reutiliza la misma idea y no se crea otra.` + (r.idea.delivered ? ' Ya se te entregó antes: no repitas el plan.' : '');
@@ -92,7 +93,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
       }
       // Cada mensaje (con contenido) del chat se vuelve una tarea del tablero, de quien la recibe, ya «En curso»
       const chatTask = cx ? null : chatTaskFor(main, p.prompt, poPlanText); // Codex solo observa: nada de tareas de chat
-      if (chatTask && poPlanText && poPlanText !== null) { const ri = S.ideas.find((i) => i.viaCommand && i.text === String(poPlanText).slice(0, 2000)); if (ri && !ri.chatTaskId) { ri.chatTaskId = chatTask.id; saveIdeas(); } }
+      if (chatTask && poPlanText && poPlanText !== null) { const ri = S.ideas.find((i) => i.viaCommand && i.text === String(poPlanText).slice(0, 2000) && (i.dir || '') === projDir(cwd)); if (ri && !ri.chatTaskId) { ri.chatTaskId = chatTask.id; saveIdeas(); } }
       scheduleBroadcast();
       { if (cx) return ''; const pc = pendingContextFor(main); return reuseNote ? reuseNote + (pc ? '\n' + pc : '') : pc; }
     }
@@ -153,7 +154,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     case 'SubagentStop': {
       // sin agent_id no sabemos cuál terminó; con él, solo cerramos subagentes que ya conocíamos
       const s = p.agent_id ? subForAgentId(main, p.agent_id, p.agent_type, false) : null;
-      if (!cx) ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name), s ? s.id : ''); // texto de Codex nunca crea tareas ni hallazgos
+      if (!cx) ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name), s ? s.id : '', projDir(main.cwd)); // texto de Codex nunca crea tareas ni hallazgos
       // si se emparejó por orden entre dos iguales y aún no se confirmó, se espera a PostToolUse para no cerrar la tarea de la otra
       if (s && !cx && s.guess && !s.confirmed && s.status !== 'done') { s.stopped = { result: p.last_assistant_message }; par.endEdits(s.id); }
       else if (s) finishSub(s.id, p.last_assistant_message, 'sure');
@@ -177,7 +178,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
         // su «fin» puede ser en realidad el de otra igual que aún no dio el suyo: entonces no cuenta como aviso
         const mixed = new Set(subs.filter((s) => unsure(s) && subs.some((x) => x !== s && unsure(x) && !x.stopped && assignKey(x) === assignKey(s))));
         for (const s of subs) if (!active.includes(s)) finishSub(s.id, s.stopped && !unsure(s) ? s.stopped.result : undefined, s.stopped && !active.length && !mixed.has(s) ? 'sure' : 'sweep');
-        if (!cx) ingestBlocks(p.last_assistant_message, main.name);
+        if (!cx) ingestBlocks(p.last_assistant_message, main.name, '', projDir(main.cwd));
         if (active.length) { active.forEach((s) => { s.bg = true; }); main.bg = true; syncBgSubtasks(main, active); }
         else { main.bg = false; finishTasks(sessionMatch(main), p.last_assistant_message); } }
       // Autopiloto (opcional): si quedan pendientes recién asignados, Claude retoma el trabajo en vez de detenerse.
@@ -194,7 +195,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
       break;
 
     case 'PreCompact': // la persona (o Claude Code) va a compactar: respondemos con una guía corta de qué conservar
-      return cx ? '' : compactGuide();
+      return cx ? '' : compactGuide(main.cwd);
 
     case 'SessionEnd':
       if (S.settings.longChat && S.settings.longChat[sid]) { delete S.settings.longChat[sid]; save('settings.json', S.settings); }

@@ -17,6 +17,9 @@ const api = async (method, url, body) => {
 };
 // Nombre de la IA elegida para los textos («tu IA» si aún no hay ninguna)
 const iaWord = () => ({ codex: 'Codex', both: 'Claude Code o Codex', none: 'tu IA' })[(S.settings || {}).provider] || 'Claude Code';
+// ¿Usa Gemini (experimental, solo observa)? ¿Y SOLO Gemini? Entonces nada se entrega a ninguna IA.
+const gmOn = () => !!(S.settings || {}).gemini;
+const gmOnly = () => gmOn() && S.settings.provider === 'none';
 // Mensaje de error claro para la persona: «No se pudo X. Qué hacer: …» (el detalle del servidor, si es corto, va entre paréntesis)
 const failText = (what, r, fix) => {
   const d = r && r.error ? String(r.error).trim() : '';
@@ -409,7 +412,7 @@ $('#dupBox').addEventListener('click', async (e) => {
 });
 let agentsKey = '';
 function renderAgents(force) {
-  const key = JSON.stringify([S.agents.map((a) => [a.id, a.name, a.alias, a.status, a.tool, a.detail, a.team, a.kind, a.parentId, a.result, a.tools, a.role, a.placeholder, a.onBreak]), selAgent, S.config.teams, S.config.roles, (S.registry || []).map((r) => r.inClaude)]);
+  const key = JSON.stringify([gmOnly(), S.agents.map((a) => [a.id, a.name, a.alias, a.status, a.tool, a.detail, a.team, a.kind, a.parentId, a.result, a.tools, a.role, a.placeholder, a.onBreak]), selAgent, S.config.teams, S.config.roles, (S.registry || []).map((r) => r.inClaude)]);
   if (!force && key === agentsKey) return;
   // si estás escribiendo en la ficha (nombre, etc.), no se redibuja la lista para no perder lo escrito ni el foco
   if (!force && document.activeElement && document.activeElement.closest && document.activeElement.closest('#agentList') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
@@ -420,7 +423,7 @@ function renderAgents(force) {
   detailLi.remove();
   if (!S.agents.length) {
     const ia = iaWord();
-    list.innerHTML = `<li class="empty"><b>Aún no hay agentes. Para empezar:</b><ol><li><b>Elige tu equipo.</b> Pulsa <b>＋ Agente o subagente</b>, o en Ajustes agrega el equipo base.</li><li><b>Abre ${ia}</b> en la carpeta de tu proyecto.</li><li><b>Escribe algo</b> en su chat y mira aquí cómo trabajan.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>`;
+    list.innerHTML = gmOnly() ? `<li class="empty"><b>Aún no hay agentes. Con Gemini (experimental, solo observa):</b><ol><li><b>Conéctalo</b> en Ajustes → Tu IA.</li><li><b>Abre Gemini (Antigravity)</b> en la carpeta de tu proyecto.</li><li><b>Pídele algo que use una herramienta</b> y mira aquí cómo trabaja.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>` : `<li class="empty"><b>Aún no hay agentes. Para empezar:</b><ol><li><b>Elige tu equipo.</b> Pulsa <b>＋ Agente o subagente</b>, o en Ajustes agrega el equipo base.</li><li><b>Abre ${ia}</b> en la carpeta de tu proyecto.</li><li><b>Escribe algo</b> en su chat y mira aquí cómo trabajan.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>`;
     return;
   }
   // agrupados por sala (la sala de descanso al final); dentro, por puesto y con los subagentes bajo su agente
@@ -537,13 +540,13 @@ function renderDetail(force) {
   const [label] = STATUS[a.status] || STATUS.idle;
   detailLi.innerHTML = `
     ${a.clone ? '<div class="clone-info">⧉ <b>Es una copia (Clon).</b> Trabaja en paralelo con el original y comparte sus pendientes.</div>' : ''}
-    <div class="dnow"><b>Ahora:</b> ${a.placeholder ? 'Registrado, sin sesión activa <small class="mut">(aparecerá activo cuando Claude lo use)</small>' : esc(label)}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}${a.task ? `<br><small>📌 ${esc(a.task)}</small>` : ''}${a.result ? `<br><small>📝 ${esc(a.result)}</small>` : ''}</div>
+    <div class="dnow"><b>Ahora:</b> ${a.placeholder ? 'Registrado, sin sesión activa <small class="mut">(' + (gmOnly() ? 'Gemini no usa a este ayudante; Claude Code sí podrá si lo conectas' : 'aparecerá activo cuando Claude lo use') + ')</small>' : esc(label)}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}${a.task ? `<br><small>📌 ${esc(a.task)}</small>` : ''}${a.result ? `<br><small>📝 ${esc(a.result)}</small>` : ''}</div>
     <div class="dh"><b>Pendientes</b> <span class="mut">(${open} abiertos)</span></div>
     <div class="tks">${rows || '<div class="mut">Sin pendientes todavía.</div>'}</div>
     ${watchOnly(a) ? `<small class="mut">Agent Office solo observa a este agente de ${a.source === 'codex' ? 'Codex' : 'Antigravity'}: no puede entregarle pendientes.</small>` : `<form id="taskForm" class="row"><input id="newTask" placeholder="Nuevo pendiente para ${esc(a.alias || a.name)}…" maxlength="160" autocomplete="off"><button type="submit">Añadir</button></form>
-    <small class="mut">${a.kind === 'sub' ? 'Un subagente no recibe tus mensajes: copia el prompt para pedírselo a Claude.' : 'Le llega cuando envíes tu siguiente mensaje en su sesión.'}</small>`}
-    <div class="dbar"><button id="actBig" title="Ver todo lo que ha hecho, en una tabla">🕘 Historial${acts.length ? ' (' + acts.length + ')' : ''}</button><button id="copyPrompt" title="Copia los pendientes abiertos para pegarlos en Claude Code">📋 Copiar como prompt</button></div>
-    <div class="dacts">${a.regId ? `${a.kind === 'sub' ? '<button data-reg="export" title="Crea el archivo para que Claude Code conozca a este subagente">📁 Crear en mi IA</button><button data-reg="usage">📋 Cómo pedírselo a Claude</button>' : ''}<button data-reg="profile" title="Edita lo que debe hacer, sus instrucciones y las frases para pedírselo">⚙ Editar perfil y actividades</button><button data-reg="del">🗑 Quitar del registro</button>` : (a.kind === 'main' || (a.subagentType && a.subagentType !== 'general-purpose') ? '<button data-reg="save" title="Lo guarda para que siga en la lista aunque no esté activo">⭐ Guardar en mi registro</button>' : '')}</div>`;
+    <small class="mut">${gmOnly() ? 'Con Gemini Agent Office solo observa: el pendiente queda anotado y no se entrega solo.' : a.kind === 'sub' ? 'Un subagente no recibe tus mensajes: copia el prompt para pedírselo a Claude.' : 'Le llega cuando envíes tu siguiente mensaje en su sesión.'}</small>`}
+    <div class="dbar"><button id="actBig" title="Ver todo lo que ha hecho, en una tabla">🕘 Historial${acts.length ? ' (' + acts.length + ')' : ''}</button><button id="copyPrompt" title="Copia los pendientes abiertos para pegarlos en el chat de ${gmOnly() ? 'tu IA' : 'Claude Code'}">📋 Copiar como prompt</button></div>
+    <div class="dacts">${a.regId ? `${a.kind === 'sub' ? `<button data-reg="export" title="Crea el archivo para que ${gmOnly() ? 'Claude Code o Codex conozcan' : 'Claude Code conozca'} a este subagente">📁 Crear en mi IA</button><button data-reg="usage">📋 ${gmOnly() ? 'Frase para pedirlo' : 'Cómo pedírselo a Claude'}</button>` : ''}<button data-reg="profile" title="Edita lo que debe hacer, sus instrucciones y las frases para pedírselo">⚙ Editar perfil y actividades</button><button data-reg="del">🗑 Quitar del registro</button>` : (a.kind === 'main' || (a.subagentType && a.subagentType !== 'general-purpose') ? '<button data-reg="save" title="Lo guarda para que siga en la lista aunque no esté activo">⭐ Guardar en mi registro</button>' : '')}</div>`;
   const inp = detailLi.querySelector('#newTask'); if (inp) inp.value = draft;
   if (inp && keepFocus) { inp.focus(); inp.setSelectionRange(draft.length, draft.length); }
   loadActivity(a);

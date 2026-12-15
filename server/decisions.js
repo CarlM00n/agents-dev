@@ -71,6 +71,7 @@ function decide(id, body) {
   if (act !== 'return' && t.returnMode && !pending) return { code: 409, body: { error: 'Esta tarea fue devuelta al agente y ya no está pendiente de decisión.' } };
   const q = answerText((t.decision && t.decision.q) || t.decisionQ || t.lastQ || '');
   const reply = text ? { action: act, q, text, at: now } : null;
+  if (t.dir === null) delete t.dir; // decidirla desde el panel libera una tarea antigua sin carpeta
   if (reply) t.reply = reply; else delete t.reply;
   const out = { ok: true };
 

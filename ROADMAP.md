@@ -315,6 +315,16 @@ Límites conocidos (bajos): apagar la opción con dos copias trabajando puede ce
 
 Verificado con `npm test`, QA y Ciberseguridad con eventos simulados. **No** probado con Claude Code real. Pruebas automáticas en GitHub (Linux): en verde tras corregir la prueba del TOML de Codex.
 
+## Sin versión aún: Gemini y proyectos separados — HECHO
+
+- Gemini (Antigravity, experimental, solo observa) en Ajustes «Tu IA» y en la bienvenida.
+- Arreglo: contexto, reportes y entregas de tareas ya no mezclan proyectos; los reportes no pierden contenido antiguo.
+- Arreglo: el hook de Antigravity usa un Node real (antes no lo encontraba con nvm).
+
+Real: un Antigravity IDE 2.10.0 envió avisos con la conexión por consola. **No** probado desde la pantalla con Antigravity real, ni en VS Code o Windows.
+
+Límites conocidos: carpeta de reportes dentro de un proyecto deja fuera a los demás sin aviso; tras actualizar, los hallazgos antiguos pueden quedar solo en la copia `.bak`; el foco se pierde al pulsar «Entregar»; reportes viejos sueltos en carpetas compartidas.
+
 ## Pendiente
 
 - Probar con un Codex real.

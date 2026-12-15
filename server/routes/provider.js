@@ -4,6 +4,7 @@
 const { scheduleBroadcast } = require('../broadcast');
 const { NEXT, send } = require('../http-util');
 const prov = require('../provider');
+const { geminiOn } = require('../gemini');
 const { installCommands } = require('../agent-files');
 
 const BAD = 'provider debe ser "claude", "codex", "both" o "none"';
@@ -23,7 +24,7 @@ module.exports = function (req, res, url, m, p, body) {
   if (m === 'POST' && p === '/api/provider/connect') {
     const which = body.provider !== undefined ? body.provider : prov.providerOf();
     if (!prov.PROVIDERS.includes(which)) return send(res, 400, { error: BAD });
-    if (which === 'none') return send(res, 400, { ok: false, error: 'Elegiste «Aún no tengo ninguna»: no hay nada que conectar. Elige Claude Code o Codex cuando quieras.' });
+    if (which === 'none') return send(res, 400, { ok: false, error: geminiOn() ? 'Aquí no hay nada de Claude Code ni de Codex que conectar. Gemini (experimental) se conecta con su propio botón.' : 'Elegiste «Aún no tengo ninguna»: no hay nada que conectar. Elige Claude Code o Codex cuando quieras.' });
     const r = prov.connect(which);
     const exp = r.ok && (which === prov.providerOf()) ? prov.afterChange(which) : null;
     // Claude/both: los comandos de chat (/PO-Plan, /tarea…) van junto con los hooks (misma función segura que «Crear mi equipo»). Si falla, la conexión de hooks sigue valiendo.

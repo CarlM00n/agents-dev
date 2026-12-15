@@ -9,6 +9,7 @@ const codexLib = require('../../lib/codex');
 const hooksLib = require('../../lib/hooks');
 const { agentSpecs } = require('../codex');
 const prov = require('../provider');
+const { geminiOn } = require('../gemini');
 const { assignKey, regFor, regKey, resolveAgent, saveRegistry } = require('../agents');
 const { scheduleBroadcast } = require('../broadcast');
 const { NEXT, send } = require('../http-util');
@@ -112,7 +113,7 @@ module.exports = function (req, res, url, m, p, body) {
     if (m === 'GET' && mm[2] === 'definition') return send(res, 200, { content, path: file });
     if (m === 'POST' && mm[2] === 'export') {
       const pv = prov.providerOf();
-      if (pv === 'none') return send(res, 400, { ok: false, deferred: true, error: 'Elegiste «Aún no tengo ninguna»: no escribí ningún archivo. Elige Claude Code o Codex en Ajustes -> Tu IA y vuelve a intentarlo.' });
+      if (pv === 'none') return send(res, 400, { ok: false, deferred: true, error: geminiOn() ? 'Con Gemini (experimental) Agent Office solo observa: no escribí ningún archivo. Si conectas Claude Code o Codex en Ajustes -> Tu IA, vuelve a intentarlo.' : 'Elegiste «Aún no tengo ninguna»: no escribí ningún archivo. Elige Claude Code o Codex en Ajustes -> Tu IA y vuelve a intentarlo.' });
       let cxRes = null;
       if (pv === 'codex' || pv === 'both') { // Codex: el .toml del agente (no pisa uno ajeno ni sigue enlaces)
         try { cxRes = codexLib.exportAgents(agentSpecs([r])); } catch { cxRes = { created: [], skipped: [r.slug], links: [], errors: [{ slug: r.slug, code: 'ERROR' }] }; }

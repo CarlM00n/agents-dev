@@ -3,11 +3,13 @@
 // NO abre el servidor ni atiende peticiones.
 const fs = require('fs');
 const path = require('path');
+const { refreshScript } = require('../lib/antigravity');
 const { refreshCommands, seedTeam } = require('./agent-files');
 const { sanitizeRegistry, saveRegistry } = require('./agents');
 const { DEFAULT_CONFIG, DEFAULT_LAYOUT, LEAD_ROLE, SEC_ROLE, UX_ROLE, normalizeConfig } = require('./config');
 const { markLost } = require('./parallel');
 const { DEFAULT_SCHEDULE, sanitizeSchedule } = require('./meetings');
+const { cleanContextBlocks, migrateProjectCtx } = require('./context');
 const { S, load, save } = require('./state');
 const { saveTasks } = require('./tasks');
 const { DEFAULT_TEAM } = require('./team-base');
@@ -17,6 +19,17 @@ const { nid, slugify } = require('./utils');
 function prepareData() {
   fs.mkdirSync(S.DATA, { recursive: true, mode: 0o700 });
   try { fs.chmodSync(S.DATA, 0o700); for (const n of fs.readdirSync(S.DATA)) { const f = path.join(S.DATA, n); const st = fs.lstatSync(f); if (st.isFile()) fs.chmodSync(f, 0o600); } } catch { /* mejor esfuerzo */ }
+}
+
+// Lo guardado antes de separar por proyecto no se sabe de qué carpeta era: se marca (null) y nunca se escribe en ninguna.
+function markUnknownDirs() {
+  if (S.settings.dirsMarked) return;
+  for (const t of S.tasks) if (t.dir === undefined) t.dir = null;
+  for (const i of S.ideas) if (i.dir === undefined) i.dir = null;
+  if (S.tasks.length) save('tasks.json', S.tasks);
+  if (S.ideas.length) save('ideas.json', S.ideas);
+  migrateProjectCtx();
+  S.settings.dirsMarked = true; save('settings.json', S.settings);
 }
 
 // Carga lo guardado en disco y aplica las migraciones de versiones anteriores
@@ -75,7 +88,10 @@ function loadState() {
   const mt = load('meetings.json', null);
   S.meetings = { schedule: (mt && sanitizeSchedule(mt.schedule)) || DEFAULT_SCHEDULE.map((x) => ({ ...x })), history: (mt && Array.isArray(mt.history) ? mt.history : []).slice(-100), active: (mt && mt.active) || null, due: (mt && Array.isArray(mt.due) ? mt.due : []), brief: (mt && mt.brief) || null };
   S.events = load('events.json', []);
+  markUnknownDirs();
   refreshCommands();
+  try { refreshScript(); } catch { /* enlace o sin permiso: se deja como está */ }
+  cleanContextBlocks();
 }
 
 module.exports = { loadState, prepareData };

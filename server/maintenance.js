@@ -41,6 +41,7 @@ function cleanIdeas(now) {
   const drop = S.ideas.filter(old);
   if (!drop.length) return false;
   syncReportFiles(); // deja guardado el reporte de la idea antes de quitarla
+  for (const dir of new Set(drop.map((i) => i.dir).filter(Boolean))) syncReportFiles(dir); // y en su propio proyecto
   S.ideas = S.ideas.filter((i) => !drop.includes(i)); saveIdeas();
   return true;
 }

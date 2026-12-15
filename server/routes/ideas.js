@@ -31,7 +31,7 @@ module.exports = function (req, res, url, m, p, body) {
     const idea = S.ideas.find((x) => x.id === decodeURIComponent(mm[1]));
     if (!idea) return send(res, 404, { error: 'idea no encontrada' });
     if (m === 'PATCH') {
-      if (body.status === 'new') { idea.status = 'new'; idea.delivered = false; } // volver a enviarla
+      if (body.status === 'new') { idea.status = 'new'; idea.delivered = false; if (idea.dir === null) delete idea.dir; } // volver a enviarla
       else if (body.status === 'done') { idea.status = 'done'; idea.doneAt = Date.now(); }
       else if (body.status !== undefined) return send(res, 400, { error: 'status debe ser "new" o "done"' });
       saveIdeas(); scheduleBroadcast();

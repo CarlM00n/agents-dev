@@ -5,7 +5,8 @@ const { assignKey, resolveAgent } = require('../agents');
 const { scheduleBroadcast } = require('../broadcast');
 const { MEETING_TYPES } = require('../constants');
 const { NEXT, send } = require('../http-util');
-const { ingestMeetingReport, meetingMd, rowsFor, sanitizeSchedule, saveMeetings } = require('../meetings');
+const { ingestMeetingReport, meetingMd, meetingMdFor, rowsFor, sanitizeSchedule, saveMeetings } = require('../meetings');
+const { projDir } = require('../project');
 const { webSrc } = require('../security');
 const { S } = require('../state');
 const { saveTasks } = require('../tasks');
@@ -81,10 +82,13 @@ module.exports = function (req, res, url, m, p, body) {
     const a = S.meetings.active; if (!a) return send(res, 404, { error: 'no hay reunión en curso' });
     const entry = { ...a, closedAt: Date.now(), rows: rowsFor(a) };
     entry.md = meetingMd(entry);
+    // la reunión es del proyecto en el que estabas al cerrarla; su .md de ia-reports lleva solo lo de esa carpeta
+    entry.dir = projDir(S.settings.reportsCwd) || null;
+    if (entry.dir) entry.mdDir = meetingMdFor(entry, entry.dir);
     // resumen del usuario → se entrega una vez a cada agente (opcional, por defecto sí)
     const summary = String(a.notes || '').trim();
     if (body.share !== false && (summary || a.agreements.length)) {
-      S.meetings.brief = { id: a.id, name: a.name, at: Date.now(), deliveredTo: [], text: plainText(summary, 1200) + (a.agreements.length ? '\nAcuerdos: ' + a.agreements.map((g) => g.text + (g.key ? ' → ' + g.key : '')).join('; ') : '') };
+      S.meetings.brief = { id: a.id, name: a.name, at: Date.now(), deliveredTo: [], dir: entry.dir, text: plainText(summary, 1200) + (a.agreements.length ? '\nAcuerdos: ' + a.agreements.map((g) => g.text + (g.key ? ' → ' + g.key : '')).join('; ') : '') };
       entry.shared = true;
     } else entry.shared = false;
     S.meetings.history.push(entry); if (S.meetings.history.length > 100) S.meetings.history = S.meetings.history.slice(-100);
