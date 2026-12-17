@@ -134,6 +134,9 @@ module.exports = async (T) => {
       for (const [i, d] of dirs.entries()) await J('POST', '/api/copilot/hook', { sessionId: 'm' + i, folder: d, project: 'm' + i, event: 'SessionStart' });
       await b.ev("document.querySelector('[data-tab=agents]').click()");
       assert.ok(await b.until("S.agents.length>=7"));
+      // En Linux (GitHub) el navegador sin pantalla sí tiene WebGL y abre el 3D: las etiquetas que se miden son las del 2D
+      await b.ev("if (view === '3d') document.querySelector('#btnView').click()");
+      assert.ok(await b.until("view === '2d'"), 'vista 2D');
       await wait(1200);
       const rects = await b.ev("JSON.stringify(namePills)");
       const list = JSON.parse(rects || '[]');
