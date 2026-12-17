@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const antigravity = require('../lib/antigravity');
 const { S, save } = require('./state');
-const { tildeText } = require('./utils');
+const { tildeText, writeFailText } = require('./utils');
 
 const KNOWN = ['BADJSON', 'LINK', 'CHANGED', 'FOREIGN']; // no se llegó a cambiar la configuración de la persona
 // La persona usa Gemini si lo eligió o si ya está conectado (también por consola): así pantalla y consola no se contradicen
@@ -23,11 +23,17 @@ function detected() {
 function status() {
   const a = antigravity.status();
   let state, label;
+  const missingEvents = a.hooksInstalled ? antigravity.EVENTS.filter((e) => !a.events.includes(e)) : [];
   if (!a.connected) { [state, label] = detected() ? ['needs-install', 'Falta instalar'] : ['not-found', 'No encontrada']; }
+  else if (a.link) { [state, label] = ['needs-install', 'Tu archivo de hooks es un enlace']; }
   else if (!a.readable) { [state, label] = ['needs-install', 'No puedo leer tu archivo de hooks']; }
-  else if (!a.hooksInstalled || a.missing.length || a.port !== Number(S.PORT)) { [state, label] = ['needs-install', 'Hay que volver a conectar']; }
+  else if (!a.hooksInstalled) { [state, label] = ['needs-install', 'Falta instalar']; } // marca de «conectado» pero el archivo ya no tiene nuestros hooks (borrado a mano)
+  else if (a.missing.length || a.port !== Number(S.PORT)) { [state, label] = ['needs-install', 'Hay que volver a conectar']; }
   else [state, label] = ['connected', 'Conectada'];
-  return { ok: true, gemini: geminiOn(), connected: a.connected, hooksInstalled: a.hooksInstalled, readable: a.readable, state, label, hooksFile: tildeText(a.hooksFile), lastEvents: a.lastEvents, experimental: true };
+  // reason (aditivo): ok | stale | missing | not-found | unreadable. Un archivo ilegible o enlace NUNCA se sobrescribe.
+  const stale = !a.hooksInstalled || a.missing.length || a.port !== Number(S.PORT) || missingEvents.length;
+  const reason = !a.readable ? 'unreadable' : !a.connected ? (detected() ? 'missing' : 'not-found') : !a.hooksInstalled ? 'missing' : stale ? 'stale' : 'ok';
+  return { ok: true, gemini: geminiOn(), connected: a.connected, hooksInstalled: a.hooksInstalled, readable: a.readable, detail: a.detail, state, label, hooksFile: tildeText(a.hooksFile), lastEvents: a.lastEvents, experimental: true, reason, missingEvents };
 }
 
 function remember(on) { if (S.settings.gemini !== on) { S.settings.gemini = on; save('settings.json', S.settings); } }
@@ -37,7 +43,7 @@ function attempt(verb, fn) {
   try { const changed = fn(); return { status: 200, body: { ok: true, changed, status: status() } }; } catch (e) {
     const code = (e && e.code) || 'ERROR', known = KNOWN.includes(code);
     const msg = known ? `${e.message}${/No (lo toqué|se escribió nada)|no lo toqué/.test(e.message) ? '' : ' No cambié nada.'}`
-      : code === 'NONODE' ? e.message : `No pude ${verb} Gemini. Revisa que tu carpeta personal se pueda escribir.`;
+      : code === 'NONODE' ? e.message : writeFailText(e, verb, 'Gemini', '~/.gemini');
     return { status: known ? 400 : 500, body: { ok: false, code, error: tildeText(msg) } };
   }
 }

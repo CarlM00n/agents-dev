@@ -72,15 +72,17 @@ module.exports = async (T) => {
       assert.ok(await b.click('#gmChk', "!document.querySelector('#gmChk').checked"), 'desmarcar Gemini');
       // quitar y volver a conectar, con el foco en su sitio
       await b.ev("document.querySelector('#cplRemove').focus()");
-      assert.ok(await b.click('#cplRemove', `${text('#cplMsg')}.includes('ya no está conectado') && document.querySelector('#cplRemove').getAttribute('aria-disabled')==='true'`), 'quitar');
+      assert.ok(await b.click('#cplRemove', `${text('#cplMsg')}.includes('ya no está conectado') && document.querySelector('#cplRemove').hidden`), 'quitar: ya no se ofrece Quitar');
       assert.ok(!cop.isConnected(home) && (await st()).copilot, 'quitar deja la casilla marcada');
-      assert.ok(await b.ev("document.activeElement.id==='cplRemove'"), 'el foco no se pierde');
+      assert.ok(await b.ev("document.activeElement.id==='cplStatusP'"), 'el foco pasa al estado (no se pierde)');
       // error con «qué hacer»
       fs.mkdirSync(path.dirname(cop.hooksFile(home)), { recursive: true });
       fs.writeFileSync(cop.hooksFile(home), '{ roto');
       assert.ok(await b.click('#cplConn', `${text('#cplMsg')}.includes('Qué hacer')`), 'error con qué hacer');
       assert.ok(await b.ev(fits), w + ': error sin cortes');
+      assert.ok(await b.until("document.querySelector('#cplConn').hidden && !document.querySelector('#cplRetry').hidden"), 'archivo roto: solo Reintentar, sin Conectar');
       fs.unlinkSync(cop.hooksFile(home));
+      assert.ok(await b.click('#cplRetry', "!document.querySelector('#cplConn').hidden"), 'Reintentar vuelve a leer y ofrece Conectar');
       assert.ok(await b.click('#cplConn', `${text('#cplStatus')}.includes('Conectada') && ${text('#cplMsg')}.includes('Cmd+Q')`), 'volver a conectar');
       // un agente de Copilot: insignia, etiqueta y «solo observa»
       const hk = (ev, extra) => J('POST', '/api/copilot/hook', { sessionId: 'cs1', folder: 'app-gh', project: 'p1', event: ev, ...extra });

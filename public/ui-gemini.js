@@ -18,18 +18,13 @@
   };
   const gmFail = (r) => {
     if (!r || !r.error) return 'No se pudo completar. Qué hacer: revisa que Agent Office esté abierto e inténtalo otra vez.';
+    if (/Qué hacer:/.test(r.error)) return String(r.error); // el servidor ya dio el consejo real (permisos…)
     return String(r.error) + ' ' + (GM_FIX[r.code] || 'Qué hacer: revisa los permisos de tu carpeta personal e inténtalo otra vez.');
   };
-  // Estado en palabras simples (lo usan Ajustes y la bienvenida)
+  // Estado en palabras simples (lo usan Ajustes y la bienvenida); la regla de qué mostrar vive en ui-conn.js
   function gmStateHtml(x) {
-    if (!x) return '<span class="mut">Mirando…</span>';
-    if (x.error !== undefined) return '<span class="warn">No pude leer el estado de Gemini. Revisa que Agent Office esté abierto y vuelve a abrir esta pantalla.</span>';
-    const ok = x.state === 'connected';
-    let t = `<b class="${ok ? 'ok' : 'warn'}">${ok ? '✔ ' : '⚠ '}${esc(x.label || '')}</b>`;
-    if (x.state === 'not-found') t += ' <span class="mut">No encontré Gemini (Antigravity) en este equipo; puedes conectarlo igual.</span>';
-    else if (x.readable === false) t += ` <span class="mut">Revisa que el archivo <code>${esc(x.hooksFile || '')}</code> no esté dañado ni sin permisos.</span>`;
-    else if (x.connected && !ok) t += ' <span class="mut">La conexión está incompleta o vieja: pulsa «Conectar Gemini» otra vez.</span>';
-    if (x.connected) t += `<br><span class="mut">${(x.lastEvents || []).length ? 'Ya se recibieron avisos de Gemini.' : 'Todavía no se ha recibido ningún aviso de Gemini.'}</span>`;
+    let t = cnState(x, 'gemini', x && x.hooksFile);
+    if (cnKind(x) === 'ok') t += `<br><span class="mut">${(x.lastEvents || []).length ? 'Ya se recibieron avisos de Gemini.' : 'Todavía no se ha recibido ningún aviso de Gemini.'}</span>`;
     return t;
   }
   let gmInfo = null, gmBusy = false, gmMsg = '', gmBad = false, gmLast = null;
@@ -41,20 +36,25 @@
       box.innerHTML = `<fieldset class="pv-fs"><legend><b>Además, ¿usas Gemini?</b></legend>
           <label class="pv-opt"><input type="checkbox" id="gmChk" aria-describedby="gmHelp"><span><b>Gemini (Antigravity)</b> ${GM_TAG}<small id="gmHelp">Se puede combinar con cualquier opción de arriba. Marcarlo solo anota que lo usas; para verlo trabajar pulsa «Conectar Gemini». Si lo desmarcas, también se quita la conexión.</small></span></label></fieldset>
         <div class="pv-panel" id="gmPanel" hidden><b>Tu IA: Gemini</b>
-          <p class="small">Estado: <span id="gmStatus"></span></p>
-          <div class="row"><button type="button" class="primary" id="gmConn">Conectar Gemini</button><button type="button" id="gmRemove">Quitar de Gemini</button></div>
+          <p class="small" id="gmStatusP" tabindex="-1">Estado: <span id="gmStatus"></span></p>
+          <div class="row"><button type="button" class="primary" id="gmConn" hidden>Conectar Gemini</button><button type="button" id="gmRetry" hidden>Reintentar Gemini</button><button type="button" id="gmRemove" hidden>Quitar de Gemini</button></div>
           <p id="gmMsg" class="small" role="status" aria-live="polite"></p>
           <ul class="small mut pv-honest">${GM_HONEST.map((t) => `<li>${t}</li>`).join('')}</ul></div>
         <p id="gmOut" class="small" role="status" aria-live="polite"></p>`;
     }
     const on = gmOn(), chk = $('#gmChk');
+    const had = box.contains(document.activeElement) ? document.activeElement : null;
     chk.checked = on;
     chk.closest('label').classList.toggle('on', on);
     $('#gmPanel').hidden = !on;
     gmSet($('#gmStatus'), gmStateHtml(gmInfo));
+    // un solo botón de conectar según el estado; mientras carga no hay ninguno (sin parpadeo)
+    const pl = cnPlan(gmInfo, 'gemini');
+    $('#gmConn').hidden = !pl.conn; $('#gmConn').textContent = pl.conn || 'Conectar Gemini';
+    $('#gmRetry').hidden = !pl.retry; $('#gmRemove').hidden = !pl.remove;
     // aria-disabled (no «disabled»): el botón conserva el foco; el clic se ignora
-    $('#gmConn').setAttribute('aria-disabled', String(gmBusy));
-    $('#gmRemove').setAttribute('aria-disabled', String(gmBusy || !(gmInfo && gmInfo.connected)));
+    for (const id of ['#gmConn', '#gmRetry', '#gmRemove']) $(id).setAttribute('aria-disabled', String(gmBusy));
+    cnKeepFocus(box, had, on ? $('#gmStatusP') : chk);
     // con el panel oculto, el aviso sale debajo de la casilla
     for (const [el, show] of [[$('#gmMsg'), on], [$('#gmOut'), !on]]) {
       const t = show ? gmMsg : '';
@@ -63,7 +63,9 @@
     }
   }
   async function gmLoad() {
+    const n = cnTick('gm');
     let r; try { r = await api('GET', '/api/gemini/status'); } catch (e) { r = null; }
+    if (!cnFresh('gm', n)) return;
     gmInfo = r && r.ok ? r : { error: (r && r.error) || '' };
     gmRender();
   }
@@ -73,7 +75,7 @@
     let r; try { r = await api('POST', path, body); } catch (e) { r = null; }
     gmBusy = false;
     if (r && r.ok) {
-      if (r.status) { gmInfo = r.status; S.settings = Object.assign({}, S.settings, { gemini: r.status.gemini }); }
+      if (r.status) { cnTick('gm'); gmInfo = r.status; S.settings = Object.assign({}, S.settings, { gemini: r.status.gemini }); }
       gmMsg = done; gmBad = false;
     } else { gmMsg = '✘ ' + gmFail(r); gmBad = true; }
     gmRender(); pvRender(); gmLoad();
@@ -89,7 +91,9 @@
     if (!t) return;
     if (t.getAttribute('aria-disabled') === 'true') return;
     if (t.id === 'gmConn') gmCall('/api/gemini/connect', {}, 'Conectando…', 'Listo, conecté Gemini. Pídele algo que use una herramienta para comprobarlo.');
+    else if (t.id === 'gmRetry') gmLoad();
     else if (t.id === 'gmRemove') gmCall('/api/gemini/disconnect', {}, 'Quitando…', 'Listo. Agent Office ya no está conectado a Gemini.');
     else if (t.dataset && t.dataset.tab === 'config') gmLoad();
   });
+  cnWatch(() => { if (!gmBusy && $('#geminiBox') && $('#geminiBox').offsetParent) gmLoad(); });
   function gmOnState() { const on = gmOn(); if (on !== gmLast) { gmLast = on; gmLoad(); } gmRender(); }

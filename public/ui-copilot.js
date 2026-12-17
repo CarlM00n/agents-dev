@@ -20,18 +20,13 @@
   };
   const cplFail = (r) => {
     if (!r || !r.error) return 'No se pudo completar. Qué hacer: revisa que Agent Office esté abierto e inténtalo otra vez.';
+    if (/Qué hacer:/.test(r.error)) return String(r.error); // el servidor ya dio el consejo real (permisos…)
     return String(r.error) + ' ' + (CPL_FIX[r.code] || 'Qué hacer: revisa los permisos de tu carpeta personal e inténtalo otra vez.');
   };
-  // Estado en palabras simples (lo usan Ajustes y la bienvenida)
+  // Estado en palabras simples (lo usan Ajustes y la bienvenida); la regla de qué mostrar vive en ui-conn.js
   function cplStateHtml(x) {
-    if (!x) return '<span class="mut">Mirando…</span>';
-    if (x.error !== undefined) return '<span class="warn">No pude leer el estado de Copilot. Revisa que Agent Office esté abierto y vuelve a abrir esta pantalla.</span>';
-    const ok = x.state === 'connected';
-    let t = `<b class="${ok ? 'ok' : 'warn'}">${ok ? '✔ ' : '⚠ '}${esc(x.label || '')}</b>`;
-    if (x.state === 'not-found') t += ' <span class="mut">No encontré Copilot en este equipo; puedes conectarlo igual.</span>';
-    else if (x.readable === false) t += ` <span class="mut">Revisa que el archivo <code>${esc(x.hooksFile || '')}</code> no esté dañado ni sin permisos.</span>`;
-    else if (x.connected && !ok) t += ' <span class="mut">La conexión está incompleta o vieja: pulsa «Conectar Copilot» otra vez.</span>';
-    if (x.connected) t += `<br><span class="mut">${(x.lastEvents || []).length ? 'Ya se recibieron avisos de Copilot.' : 'Todavía no se ha recibido ningún aviso de Copilot. Recuerda cerrar VS Code del todo (Cmd+Q) y abrirlo otra vez.'}</span>`;
+    let t = cnState(x, 'copilot', x && x.hooksFile);
+    if (cnKind(x) === 'ok') t += `<br><span class="mut">${(x.lastEvents || []).length ? 'Ya se recibieron avisos de Copilot.' : 'Todavía no se ha recibido ningún aviso de Copilot. Recuerda cerrar VS Code del todo (Cmd+Q) y abrirlo otra vez.'}</span>`;
     return t;
   }
   let cplInfo = null, cplBusy = false, cplMsg = '', cplBad = false, cplLast = null;
@@ -43,20 +38,25 @@
       box.innerHTML = `<fieldset class="pv-fs"><legend><b>Además, ¿usas GitHub Copilot?</b></legend>
           <label class="pv-opt"><input type="checkbox" id="cplChk" aria-describedby="cplHelp"><span><b>GitHub Copilot (VS Code)</b> ${CPL_TAG}<small id="cplHelp">Se puede combinar con cualquier opción de arriba. Marcarlo solo anota que lo usas; para verlo trabajar pulsa «Conectar Copilot». Si lo desmarcas, también se quita la conexión.</small></span></label></fieldset>
         <div class="pv-panel" id="cplPanel" hidden><b>Tu IA: Copilot</b>
-          <p class="small">Estado: <span id="cplStatus"></span></p>
-          <div class="row"><button type="button" class="primary" id="cplConn">Conectar Copilot</button><button type="button" id="cplRemove">Quitar de Copilot</button></div>
+          <p class="small" id="cplStatusP" tabindex="-1">Estado: <span id="cplStatus"></span></p>
+          <div class="row"><button type="button" class="primary" id="cplConn" hidden>Conectar Copilot</button><button type="button" id="cplRetry" hidden>Reintentar Copilot</button><button type="button" id="cplRemove" hidden>Quitar de Copilot</button></div>
           <p id="cplMsg" class="small" role="status" aria-live="polite"></p>
           <ul class="small mut pv-honest">${CPL_HONEST.map((t) => `<li>${t}</li>`).join('')}</ul></div>
         <p id="cplOut" class="small" role="status" aria-live="polite"></p>`;
     }
     const on = cplOn(), chk = $('#cplChk');
+    const had = box.contains(document.activeElement) ? document.activeElement : null;
     chk.checked = on;
     chk.closest('label').classList.toggle('on', on);
     $('#cplPanel').hidden = !on;
     cplSet($('#cplStatus'), cplStateHtml(cplInfo));
+    // un solo botón de conectar según el estado; mientras carga no hay ninguno (sin parpadeo)
+    const pl = cnPlan(cplInfo, 'copilot');
+    $('#cplConn').hidden = !pl.conn; $('#cplConn').textContent = pl.conn || 'Conectar Copilot';
+    $('#cplRetry').hidden = !pl.retry; $('#cplRemove').hidden = !pl.remove;
     // aria-disabled (no «disabled»): el botón conserva el foco; el clic se ignora
-    $('#cplConn').setAttribute('aria-disabled', String(cplBusy));
-    $('#cplRemove').setAttribute('aria-disabled', String(cplBusy || !(cplInfo && cplInfo.connected)));
+    for (const id of ['#cplConn', '#cplRetry', '#cplRemove']) $(id).setAttribute('aria-disabled', String(cplBusy));
+    cnKeepFocus(box, had, on ? $('#cplStatusP') : chk);
     // con el panel oculto, el aviso sale debajo de la casilla
     for (const [el, show] of [[$('#cplMsg'), on], [$('#cplOut'), !on]]) {
       const t = show ? cplMsg : '';
@@ -65,7 +65,9 @@
     }
   }
   async function cplLoad() {
+    const n = cnTick('cpl');
     let r; try { r = await api('GET', '/api/copilot/status'); } catch (e) { r = null; }
+    if (!cnFresh('cpl', n)) return;
     cplInfo = r && r.ok ? r : { error: (r && r.error) || '' };
     cplRender();
   }
@@ -75,7 +77,7 @@
     let r; try { r = await api('POST', path, body); } catch (e) { r = null; }
     cplBusy = false;
     if (r && r.ok) {
-      if (r.status) { cplInfo = r.status; S.settings = Object.assign({}, S.settings, { copilot: r.status.copilot }); }
+      if (r.status) { cnTick('cpl'); cplInfo = r.status; S.settings = Object.assign({}, S.settings, { copilot: r.status.copilot }); }
       cplMsg = done; cplBad = false;
     } else { cplMsg = '✘ ' + cplFail(r); cplBad = true; }
     cplRender(); pvRender(); cplLoad();
@@ -91,7 +93,9 @@
     if (!t) return;
     if (t.getAttribute('aria-disabled') === 'true') return;
     if (t.id === 'cplConn') cplCall('/api/copilot/connect', {}, 'Conectando…', 'Listo, conecté Copilot. Ahora cierra VS Code del todo (Cmd+Q) y vuelve a abrirlo.');
+    else if (t.id === 'cplRetry') cplLoad();
     else if (t.id === 'cplRemove') cplCall('/api/copilot/disconnect', {}, 'Quitando…', 'Listo. Agent Office ya no está conectado a Copilot.');
     else if (t.dataset && t.dataset.tab === 'config') cplLoad();
   });
+  cnWatch(() => { if (!cplBusy && $('#copilotBox') && $('#copilotBox').offsetParent) cplLoad(); });
   function cplOnState() { const on = cplOn(); if (on !== cplLast) { cplLast = on; cplLoad(); } cplRender(); }

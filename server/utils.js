@@ -84,4 +84,12 @@ const byCreated = (p, q) => p.createdAt - q.createdAt;
 const isDir = (d) => { try { return typeof d === 'string' && path.isAbsolute(d) && fs.statSync(d).isDirectory(); } catch { return false; } };
 const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d);
 
-module.exports = { byCreated, cleanList, fmtDT, fullOf, inside, isDir, list3, mdCell, nid, normVersion, num, plainText, plural, realAncestor, slugify, summarize, tildeText, todayKey };
+// Texto de error de escritura con el consejo real: permisos (EACCES/EPERM/EROFS) o genérico. «No se pudo X. Qué hacer: …»
+// verb = «conectar» | «quitar»…, who = «Claude Code», dir = «~/.claude» (la ruta ya sin tu usuario).
+const writeFailText = (e, verb, who, dir) => {
+  const perm = e && (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS');
+  return `No se pudo ${verb} ${who}. Qué hacer: ` + (perm
+    ? `Agent Office no tiene permiso para escribir en ${dir}. Dale permiso de escritura a esa carpeta (que sea de tu usuario y no de solo lectura) y vuelve a intentarlo.`
+    : `revisa que ${dir} se pueda escribir (que exista, que tengas espacio en el disco y que no esté bloqueada) y vuelve a intentarlo.`);
+};
+module.exports = { writeFailText, byCreated, cleanList, fmtDT, fullOf, inside, isDir, list3, mdCell, nid, normVersion, num, plainText, plural, realAncestor, slugify, summarize, tildeText, todayKey };

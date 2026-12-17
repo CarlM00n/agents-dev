@@ -405,3 +405,10 @@ img, canvas, table, pre, textarea, select, input { max-width: 100%; }
 .who { overflow-wrap: anywhere; max-width: 100%; display: inline-block; }
 #bFind { flex: 1 1 120px; min-width: 0; }
 #copilotBox { margin-top: 8px; }
+
+/* estado de conexión: botones que se ocultan según el estado de la IA */
+.row button[hidden], .wl-st button[hidden], .pv-panel [hidden] { display: none; }
+.pv-panel .row button { max-width: 100%; white-space: normal; }
+.pv-panel [tabindex="-1"]:focus { outline: 2px solid var(--acc); outline-offset: 2px; }
+/* aviso en negrita (<b class="warn">): en línea, su borde cruzaba el texto como tachado cuando ocupaba varias líneas; así se dibuja un solo recuadro */
+b.warn { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }

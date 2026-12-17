@@ -52,14 +52,16 @@ module.exports = async (T) => {
       await shot(b, `ajustes-${w}`);
       // quitar y volver a conectar, con el foco en su sitio
       await b.ev("document.querySelector('#gmRemove').focus()");
-      assert.ok(await b.click('#gmRemove', `${text('#gmMsg')}.includes('ya no está conectado') && document.querySelector('#gmRemove').getAttribute('aria-disabled')==='true'`), 'quitar');
+      assert.ok(await b.click('#gmRemove', `${text('#gmMsg')}.includes('ya no está conectado') && document.querySelector('#gmRemove').hidden`), 'quitar: ya no se ofrece Quitar');
       assert.ok(!ag.isConnected(home) && (await st()).gemini, 'quitar deja la casilla marcada');
-      assert.ok(await b.ev("document.activeElement.id==='gmRemove'"), 'el foco no se pierde');
+      assert.ok(await b.ev("document.activeElement.id==='gmStatusP'"), 'el foco pasa al estado (no se pierde)');
       // error con «qué hacer»
       fs.writeFileSync(ag.hooksFile(home), '{ roto');
       assert.ok(await b.click('#gmConn', `${text('#gmMsg')}.includes('Qué hacer')`), 'error con qué hacer');
       assert.ok(await b.ev(fits), w + ': error sin cortes');
+      assert.ok(await b.until("document.querySelector('#gmConn').hidden && !document.querySelector('#gmRetry').hidden"), 'archivo roto: solo Reintentar, sin Conectar');
       fs.rmSync(ag.hooksFile(home));
+      assert.ok(await b.click('#gmRetry', "!document.querySelector('#gmConn').hidden"), 'Reintentar vuelve a leer y ofrece Conectar');
       assert.ok(await b.click('#gmConn', `${text('#gmStatus')}.includes('Conectada')`), 'volver a conectar');
       // avisos recibidos: se dice, sin mostrar el texto técnico
       fs.writeFileSync(ag.logFile(home), 'LINEA-TECNICA-XYZ\n');

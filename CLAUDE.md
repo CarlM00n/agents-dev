@@ -58,6 +58,8 @@ Product Owner (General) · Developer en Jefe, dev-fixer y Diseñador UX/UI (Auto
 
 · 0.16.0 GitHub Copilot (VS Code) experimental solo observador (`lib/copilot.js`, `server/copilot.js`, `public/ui-copilot.js`, `scripts/copilot.js`, ids `gh:`, hook `--copilot`; el hook de Claude descarta eventos con `COPILOT_HOOK_DIR` sin enviar contenido; sesiones de más de 30+30 min se retiran); etiqueta visual `nombre(IA)` (helpers `visName`/`iaTag` en `app.js`, solo al mostrar, nunca cambia claves).
 
+· 0.17.0 estado de conexión por IA: campo `reason` (ok|stale|missing|not-found|unreadable) y `detail`; `public/ui-conn.js` decide qué botones mostrar; `lib/hooks.js resolveLink` (una sola regla de enlaces para pantalla y servidor; un archivo vacío cuenta como {}; nunca se pisa un respaldo bueno con uno vacío).
+
 ## Pendiente / ideas
 - (hecho en 0.9.7) Los archivos del equipo base se crean solos al sembrar el equipo.
 - (hecho en 0.9.7) Si el subagente elegido no existe en Claude Code, se sugiere delegar a otro del mismo puesto que sí exista; si no hay, Claude asume el puesto.

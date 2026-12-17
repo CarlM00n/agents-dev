@@ -19,20 +19,26 @@
   const wlIa = (id) => (wlInfo && wlInfo.ias && wlInfo.ias[id]) || null;
   const wlStateHtml = (id) => {
     const x = wlIa(id);
-    if (!x) return '<span class="mut">Mirando…</span>';
-    const cls = x.state === 'connected' ? 'ok' : 'warn';
-    let t = `<b class="${cls}">${x.state === 'connected' ? '✔ ' : '⚠ '}${esc(x.label || '')}</b>`;
-    if (x.state === 'connected' && id === 'codex') t += ' <span class="mut">En Codex, escribe /hooks y confía en el hook de Agent Office.</span>';
-    if (x.state === 'not-found') t += ' <span class="mut">No la encuentro en este equipo; puedes conectarla igual.</span>';
+    let t = cnState(x, id, x && (x.settingsFile || x.hooksFile));
+    if (cnKind(x) === 'ok' && id === 'codex') t += ' <span class="mut">En Codex, escribe /hooks y confía en el hook de Agent Office.</span>';
     return t;
+  };
+  // Qué IAs de la tarjeta piden conectar/reconectar (y cuáles hay que reintentar): todo sale de la regla común de ui-conn.js
+  const wlPlan = (ids) => {
+    const pl = ids.map((i) => [i, cnPlan(wlIa(i), i)]);
+    const need = pl.filter(([, p]) => p.conn).map(([i]) => i);
+    const label = need.length === 2 ? (pl.every(([, p]) => p.kind === 'stale') ? 'Reconectar las dos' : 'Conectar las dos') : need.length ? pl.find(([i]) => i === need[0])[1].conn : '';
+    const rt = pl.filter(([, p]) => p.retry).map(([i]) => CN_NAMES[i]);
+    return { need, label, retry: rt.length > 0, retryLabel: 'Reintentar ' + rt.join(' y ') };
   };
   function wlCardHtml([v, emo, name, help]) {
     if (v === 'none' && wlAny()) { name = 'Ni Claude Code ni Codex'; help = 'Solo uso ' + wlObs() + ', o conectaré otra después.'; }
     const ids = v === 'both' ? ['claude', 'codex'] : v === 'none' ? [] : [v];
-    const need = ids.some((i) => { const x = wlIa(i); return !x || x.state !== 'connected'; });
+    const pl = wlPlan(ids);
     const tag = v === 'codex' || v === 'both' ? '<span class="pv-tag exp">Experimental · sin probar con un Codex real</span>' : '';
     const status = ids.map((i) => `<div class="small">${ids.length > 1 ? esc(WL_NAME[i]) + ': ' : ''}${wlStateHtml(i)}</div>`).join('');
-    const conn = ids.length && need && wlPick === v ? `<button type="button" id="wlConnect" ${wlBusy ? 'disabled' : ''}>Conectar${v === 'both' ? ' las dos' : ' ' + esc(WL_NAME[v])}</button>` : '';
+    const off = wlBusy ? 'aria-disabled="true"' : '';
+    const conn = ids.length && wlPick === v ? `${pl.need.length ? `<button type="button" id="wlConnect" data-ia="${pl.need.length === 2 ? 'both' : pl.need[0]}" ${off}>${esc(pl.label)}</button>` : ''}${pl.retry ? `<button type="button" id="wlRetry" ${off}>${esc(pl.retryLabel)}</button>` : ''}` : '';
     return `<div class="wl-card ${wlPick === v ? 'on' : ''}"><label class="pv-opt ${wlPick === v ? 'on' : ''}"><input type="radio" name="wlProv" value="${v}" ${wlPick === v ? 'checked' : ''}>
       <span><b><span aria-hidden="true">${emo}</span> ${name}</b> ${tag}<small>${help}</small></span></label>${wlPick === v && ids.length ? `<div class="wl-st">${status}${conn}</div>` : ''}</div>`;
   }
@@ -50,23 +56,27 @@
     $('#wlGem').checked = wlGem;
     $('#wlGem').closest('label').classList.toggle('on', wlGem);
     $('#wlGemSt').hidden = !wlGem;
-    const gmNeed = !(wlGemInfo && wlGemInfo.state === 'connected');
-    $('#wlGemSt').innerHTML = `<div class="small">${gmStateHtml(wlGemInfo)}</div><div class="small mut">${gmNeed ? 'Al conectar, Agent Office añade sus avisos (hooks) a tu configuración de Gemini. ' : ''}Solo observa: no le manda tareas ni contexto. Para comprobarlo, pídele algo que use una herramienta (puede que su menú de hooks no se vea).</div>${gmNeed ? `<button type="button" id="wlGemConn" ${wlBusy ? 'disabled' : ''}>Conectar Gemini</button>` : ''}`;
+    const gp = cnPlan(wlGemInfo, 'gemini'), gOff = wlBusy ? 'aria-disabled="true"' : '';
+    $('#wlGemSt').innerHTML = `<div class="small">${gmStateHtml(wlGemInfo)}</div><div class="small mut">${gp.conn ? 'Al conectar, Agent Office añade sus avisos (hooks) a tu configuración de Gemini. ' : ''}Solo observa: no le manda tareas ni contexto. Para comprobarlo, pídele algo que use una herramienta (puede que su menú de hooks no se vea).</div>${gp.conn ? `<button type="button" id="wlGemConn" ${gOff}>${esc(gp.conn)}</button>` : ''}${gp.retry ? `<button type="button" id="wlGemRetry" ${gOff}>${esc(gp.retryLabel)}</button>` : ''}`;
     $('#wlCop').checked = wlCop;
     $('#wlCop').closest('label').classList.toggle('on', wlCop);
     $('#wlCopSt').hidden = !wlCop;
-    const cpNeed = !(wlCopInfo && wlCopInfo.state === 'connected');
-    $('#wlCopSt').innerHTML = `<div class="small">${cplStateHtml(wlCopInfo)}</div><div class="small mut">${cpNeed ? 'Al conectar, Agent Office añade un archivo de avisos (hooks) en tu carpeta de Copilot. ' : ''}Solo observa: no le manda tareas ni contexto. Después de conectar, cierra VS Code del todo (Cmd+Q) y ábrelo otra vez. No ve el agente de Copilot en la nube de GitHub.</div>${cpNeed ? `<button type="button" id="wlCopConn" ${wlBusy ? 'disabled' : ''}>Conectar Copilot</button>` : ''}`;
+    const cp = cnPlan(wlCopInfo, 'copilot'), cOff = wlBusy ? 'aria-disabled="true"' : '';
+    $('#wlCopSt').innerHTML = `<div class="small">${cplStateHtml(wlCopInfo)}</div><div class="small mut">${cp.conn ? 'Al conectar, Agent Office añade un archivo de avisos (hooks) en tu carpeta de Copilot. ' : ''}Solo observa: no le manda tareas ni contexto. Después de conectar, cierra VS Code del todo (Cmd+Q) y ábrelo otra vez. No ve el agente de Copilot en la nube de GitHub.</div>${cp.conn ? `<button type="button" id="wlCopConn" ${cOff}>${esc(cp.conn)}</button>` : ''}${cp.retry ? `<button type="button" id="wlCopRetry" ${cOff}>${esc(cp.retryLabel)}</button>` : ''}`;
     if (atGem) wlGemFocus();
     if (atCop) wlCopFocus();
     const r = box.querySelector('input:checked'); if (r && document.activeElement === document.body) r.focus();
   }
-  function wlCopFocus() { const b = $('#wlCopConn'); (b && !b.disabled ? b : $('#wlCop')).focus(); }
-  function wlGemFocus() { const b = $('#wlGemConn'); (b && !b.disabled ? b : $('#wlGem')).focus(); }
+  function wlCopFocus() { const b = $('#wlCopConn') || $('#wlCopRetry'); (b && b.getAttribute('aria-disabled') !== 'true' ? b : $('#wlCop')).focus(); }
+  function wlGemFocus() { const b = $('#wlGemConn') || $('#wlGemRetry'); (b && b.getAttribute('aria-disabled') !== 'true' ? b : $('#wlGem')).focus(); }
   async function wlLoad() {
-    try { const r = await api('GET', '/api/provider/status'); wlInfo = r && r.ias ? r : null; } catch (e) { wlInfo = null; }
-    try { const g = await api('GET', '/api/gemini/status'); wlGemInfo = g && g.ok ? g : { error: (g && g.error) || '' }; } catch (e) { wlGemInfo = { error: '' }; }
-    try { const c = await api('GET', '/api/copilot/status'); wlCopInfo = c && c.ok ? c : { error: (c && c.error) || '' }; } catch (e) { wlCopInfo = { error: '' }; }
+    const n = cnTick('wl');
+    let a, g, c;
+    try { const r = await api('GET', '/api/provider/status'); a = r && r.ias ? r : { ias: { claude: { error: '' }, codex: { error: '' } } }; } catch (e) { a = { ias: { claude: { error: '' }, codex: { error: '' } } }; }
+    try { const r = await api('GET', '/api/gemini/status'); g = r && r.ok ? r : { error: (r && r.error) || '' }; } catch (e) { g = { error: '' }; }
+    try { const r = await api('GET', '/api/copilot/status'); c = r && r.ok ? r : { error: (r && r.error) || '' }; } catch (e) { c = { error: '' }; }
+    if (!cnFresh('wl', n)) return;
+    wlInfo = a; wlGemInfo = g; wlCopInfo = c;
     wlPaint();
   }
   async function wlGemConnect() {
@@ -102,42 +112,62 @@
     mbody.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'wlDunno') { wlPick = 'claude'; wlAutoNone = false; wlNote = 'Si no estás seguro, empieza con Claude Code: no pasa nada si te equivocas, lo cambias en Ajustes → Tu IA.'; wlNoteBad = false; wlPaint(); }
-      else if (b.id === 'wlConnect') wlConnect();
+      else if (b.getAttribute('aria-disabled') === 'true') return;
+      else if (b.id === 'wlConnect') wlConnect(b.dataset.ia);
+      else if (b.id === 'wlRetry' || b.id === 'wlGemRetry' || b.id === 'wlCopRetry') wlLoad();
       else if (b.id === 'wlGemConn') wlGemConnect();
       else if (b.id === 'wlCopConn') wlCopConnect();
       else if (b.id === 'wlGo') wlContinue();
     };
   }
-  async function wlConnect() {
+  async function wlConnect(which) {
+    which = which || wlPick;
     wlBusy = true; wlNote = 'Conectando…'; wlNoteBad = false; wlPaint();
-    const r = await api('POST', '/api/provider/connect', { provider: wlPick });
+    const r = await api('POST', '/api/provider/connect', { provider: which });
     wlBusy = false;
     const sum = r && r.summary ? String(r.summary) : '';
     if (r && r.ok) {
-      const ia = wlPick === 'both' ? 'Claude Code y Codex' : WL_NAME[wlPick];
-      wlNote = (sum ? sum + ' ' : 'Listo, conecté ' + ia + '. ') + 'Reinicia ' + ia + ' para que lo vea' + (wlPick !== 'claude' ? ' y, en Codex, escribe /hooks y confía en el hook de Agent Office' : '') + '.'; wlNoteBad = false;
+      const ia = which === 'both' ? 'Claude Code y Codex' : WL_NAME[which];
+      wlNote = (sum ? sum + ' ' : 'Listo, conecté ' + ia + '. ') + 'Reinicia ' + ia + ' para que lo vea' + (which !== 'claude' ? ' y, en Codex, escribe /hooks y confía en el hook de Agent Office' : '') + '.'; wlNoteBad = false;
     } else {
-      wlNote = sum ? sum + ' Puedes seguir y conectar lo que falte después en Ajustes → Tu IA.' : failText('conectar ' + (wlPick === 'both' ? 'las IA' : WL_NAME[wlPick]), r, 'puedes seguir y conectarla después en Ajustes → Tu IA.');
+      wlNote = sum ? sum + ' Puedes seguir y conectar lo que falte después en Ajustes → Tu IA.' : failText('conectar ' + (which === 'both' ? 'las IA' : WL_NAME[which]), r, 'puedes seguir y conectarla después en Ajustes → Tu IA.');
       wlNoteBad = true;
     }
     wlLoad(); wlPaint();
   }
+  cnWatch(() => { if ($('#wlBox') && !wlBusy) wlLoad(); });
   async function wlContinue() {
     if (!wlPick) { wlNote = 'Elige una opción para continuar (si no sabes, pulsa «No sé cuál uso»).'; wlNoteBad = true; wlPaint(); return; }
     wlBusy = true; wlPaint();
     // Gemini va ANTES de guardar la IA: así el paso 2 no se abre a medias
     let gmWarn = '';
+    // Si ya hay estado conocido, «Continuar» no vuelve a conectar lo que ya está bien ni toca un archivo que no se pudo leer
+    if ((wlGem && cnKind(wlGemInfo) === 'load') || (wlCop && cnKind(wlCopInfo) === 'load')) await wlLoad();
     if (wlGem) {
-      const g = await api('POST', '/api/gemini/connect', {});
-      if (!g || !g.ok) { await api('POST', '/api/gemini', { enabled: true }); gmWarn = 'Gemini quedó anotado, pero no se pudo conectar. ' + gmFail(g) + ' Puedes reintentarlo en Ajustes → Tu IA.'; }
+      const k = cnKind(wlGemInfo);
+      if (k === 'ok' || k === 'unreadable' || k === 'err') {
+        const g = await api('POST', '/api/gemini', { enabled: true });
+        if (!g || !g.ok) { wlBusy = false; wlNote = gmFail(g); wlNoteBad = true; wlPaint(); return; }
+        if (k !== 'ok') gmWarn = 'Gemini quedó anotado, pero no pude leer su configuración y no la toqué. Revisa el archivo y pulsa «Reintentar» en Ajustes → Tu IA.';
+      } else {
+        const g = await api('POST', '/api/gemini/connect', {});
+        if (!g || !g.ok) { await api('POST', '/api/gemini', { enabled: true }); gmWarn = 'Gemini quedó anotado, pero no se pudo conectar. ' + gmFail(g) + ' Puedes reintentarlo en Ajustes → Tu IA.'; }
+      }
     } else if (wlGemTouched || gmOn()) {
       const g = await api('POST', '/api/gemini', { enabled: false });
       if (!g || !g.ok) { wlBusy = false; wlNote = gmFail(g); wlNoteBad = true; wlPaint(); return; }
     }
     S.settings = Object.assign({}, S.settings, { gemini: wlGem });
     if (wlCop) {
-      const c = await api('POST', '/api/copilot/connect', {});
-      if (!c || !c.ok) { await api('POST', '/api/copilot', { enabled: true }); gmWarn = [gmWarn, 'Copilot quedó anotado, pero no se pudo conectar. ' + cplFail(c) + ' Puedes reintentarlo en Ajustes → Tu IA.'].filter(Boolean).join(' '); }
+      const k = cnKind(wlCopInfo);
+      if (k === 'ok' || k === 'unreadable' || k === 'err') {
+        const c = await api('POST', '/api/copilot', { enabled: true });
+        if (!c || !c.ok) { wlBusy = false; wlNote = cplFail(c); wlNoteBad = true; wlPaint(); return; }
+        if (k !== 'ok') gmWarn = [gmWarn, 'Copilot quedó anotado, pero no pude leer su configuración y no la toqué. Revisa el archivo y pulsa «Reintentar» en Ajustes → Tu IA.'].filter(Boolean).join(' ');
+      } else {
+        const c = await api('POST', '/api/copilot/connect', {});
+        if (!c || !c.ok) { await api('POST', '/api/copilot', { enabled: true }); gmWarn = [gmWarn, 'Copilot quedó anotado, pero no se pudo conectar. ' + cplFail(c) + ' Puedes reintentarlo en Ajustes → Tu IA.'].filter(Boolean).join(' '); }
+      }
     } else if (wlCopTouched || cplOn()) {
       const c = await api('POST', '/api/copilot', { enabled: false });
       if (!c || !c.ok) { wlBusy = false; wlNote = cplFail(c); wlNoteBad = true; wlPaint(); return; }
@@ -157,7 +187,7 @@
     openModal(`<p class="mut small">Paso 2 de 2</p><h2>🚀 ¿Cómo quieres empezar?</h2>
       <p class="mut">Elige una vez. Después puedes cambiar, borrar o agregar ayudantes cuando quieras.</p>
       <div class="two">
-        <div class="cov"><h3><span aria-hidden="true">💻</span> Voy a programar</h3><p class="small"><b>Un equipo listo:</b> 8 ayudantes de IA que se reparten el trabajo (planear, programar, probar).</p>${none ? `<p class="small mut">${obsOnly() ? esc(obsName()) + ' ' + obsV('solo se observa', 'solo se observan') + ': el equipo quedará anotado y se creará si conectas Claude Code o Codex.' : 'Aún no conectaste tu IA: el equipo quedará anotado y se creará cuando la conectes.'}</p>` : ''}<button class="primary" id="setupDev">Crear mi equipo</button></div>
+        <div class="cov"><h3><span aria-hidden="true">💻</span> Voy a programar</h3><p class="small"><b>Un equipo listo:</b> 8 ayudantes de IA que se reparten el trabajo (planear, programar, probar).</p>${none ? `<p class="small mut">${obsOnly() ? esc(obsName()) + ' ' + obsV('solo se observa', 'solo se observan') + ': el equipo quedará anotado. Claude Code y Codex los conectas en Ajustes → Tu IA; en ese momento se crean los archivos de tus ayudantes.' : 'Aún no conectaste tu IA: el equipo quedará anotado y se creará cuando la conectes.'}</p>` : ''}<button class="primary" id="setupDev">Crear mi equipo</button></div>
         <div class="cov"><h3><span aria-hidden="true">✨</span> Crear desde cero</h3><p class="small">No se crea nada. Tú armas tu propio equipo con <b>＋ Agente o subagente</b>, con los puestos y nombres que quieras.</p><button id="setupScratch">Empezar desde cero</button></div>
       </div><p id="setupMsg" class="small ${wlWarn ? 'warn' : ''}" role="status" aria-live="polite">${esc(wlWarn)}</p>`, 'setup', true);
     $('#setupDev').onclick = () => chooseSetup('dev');

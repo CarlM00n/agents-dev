@@ -21,7 +21,8 @@
   const pvYes = (ok) => (ok ? '<b class="pv-y">Sí</b>' : '<b class="pv-n">No</b>');
   const pvErr = (r) => {
     const t = r && r.error ? String(r.error) : '';
-    return 'No se pudo completar. ' + (t && t.length < 200 ? t : 'Revisa que Agent Office esté abierto e inténtalo otra vez.');
+    if (/Qué hacer:/.test(t)) return t; // el servidor ya dio el consejo real (permisos…)
+    return 'No se pudo completar. ' + (t && t.length < 200 ? t + ' ' : '') + 'Qué hacer: revisa que Agent Office esté abierto y los permisos de tu carpeta personal, y vuelve a pulsar el botón.';
   };
   function pvStatusHtml() {
     if (!pvInfo) return '<p class="mut small" role="status">Mirando el estado de Codex…</p>';
@@ -38,16 +39,17 @@
       ${notes.length ? `<ul class="small pv-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
   }
   function pvClaudeHtml() {
-    const x = pvIas && pvIas.claude;
-    const st = !x ? '<span class="mut">Mirando…</span>' : `<b class="${x.state === 'connected' ? 'ok' : 'warn'}">${x.state === 'connected' ? '✔ ' : '⚠ '}${esc(x.label || '')}</b>${x.state === 'not-found' ? ' <span class="mut">No la encuentro en este equipo; puedes conectarla igual.</span>' : ''}`;
+    const x = pvIas && pvIas.claude, pl = cnPlan(x, 'claude');
+    // sin «Quitar»: el servidor no tiene ruta para desconectar Claude Code; conectada = solo el estado
     return `<div class="pv-panel" id="pvPanelC"><b>Tu IA: Claude Code</b>
-      <p class="small">Estado: ${st}</p>
-      <div class="row"><button class="primary" id="pvConnC" ${pvBusy ? 'disabled' : ''}>Conectar Claude Code</button></div>
+      <p class="small" id="pvStC" tabindex="-1">Estado: ${cnState(x, 'claude', x && x.settingsFile)}</p>
+      ${pl.conn || pl.retry ? `<div class="row">${pl.conn ? `<button class="primary" id="pvConnC" ${pvBusy ? 'aria-disabled="true"' : ''}>${esc(pl.conn)}</button>` : ''}${pl.retry ? `<button id="pvRetryC" ${pvBusy ? 'aria-disabled="true"' : ''}>${esc(pl.retryLabel)}</button>` : ''}</div>` : ''}
       <p id="pvCMsg" class="small ${/^✘/.test(pvCMsg) ? 'warn' : 'ok'}" role="status" aria-live="polite">${esc(pvCMsg)}</p></div>`;
   }
   function pvRender() {
     const box = $('#providerBox'); if (!box) return;
     const cur = pvProvider(), wantCodex = cur === 'codex' || cur === 'both', wantClaude = cur === 'claude' || cur === 'both';
+    const cx = cnPlan(pvIas && pvIas.codex, 'codex');
     const sig = JSON.stringify([gmOn(), cplOn(), cur, pvInfo, pvIas, pvMsg, pvCMsg, pvNote, pvBusy]);
     if (sig === pvShown) return;
     if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text') return;
@@ -62,17 +64,23 @@
     ${cur === 'none' && !obsList().length ? '<p class="mut small">Sin una IA conectada no verás a nadie trabajar todavía. Elige Claude Code o Codex cuando quieras.</p>' : ''}
     ${wantClaude ? pvClaudeHtml() : ''}
     ${wantCodex ? `<div class="pv-panel" id="pvPanel"><b>Tu IA: Codex</b>
+      <p class="small" id="pvStX" tabindex="-1">Estado: ${cnState(pvIas && pvIas.codex, 'codex', pvIas && pvIas.codex && pvIas.codex.hooksFile)}</p>
       ${pvStatusHtml()}
-      <label class="small pv-chk"><input type="checkbox" id="pvAgents" ${keepAg ? 'checked' : ''}> Crear también mis agentes en Codex</label>
-      <div class="row"><button class="primary" id="pvInstall" ${pvBusy ? 'disabled' : ''}>Conectar Codex</button><button id="pvRemove" ${pvBusy ? 'disabled' : ''}>Quitar de Codex</button></div>
+      ${cx.conn ? `<label class="small pv-chk"><input type="checkbox" id="pvAgents" ${keepAg ? 'checked' : ''}> Crear también mis agentes en Codex</label>` : ''}
+      ${cx.conn || cx.retry || cx.remove ? `<div class="row">${cx.conn ? `<button class="primary" id="pvInstall" ${pvBusy ? 'aria-disabled="true"' : ''}>${cx.conn === 'Conectar Codex' ? 'Conectar Codex' : esc(cx.conn)}</button>` : ''}${cx.retry ? `<button id="pvRetryX" ${pvBusy ? 'aria-disabled="true"' : ''}>${esc(cx.retryLabel)}</button>` : ''}${cx.remove ? `<button id="pvRemove" ${pvBusy ? 'aria-disabled="true"' : ''}>Quitar de Codex</button>` : ''}</div>` : ''}
       <p id="pvMsg" class="small ${/^✘/.test(pvMsg) ? 'warn' : 'ok'}" role="status" aria-live="polite">${esc(pvMsg)}</p>
       <ul class="small mut pv-honest">${PV_HONEST.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : ''}`;
-    if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus();
+    // si el botón con foco desapareció (p. ej. «Conectar» tras conectar), el foco pasa al estado de su panel: nunca queda en <body>
+    if (focusId) { const el = document.getElementById(focusId) || document.getElementById(/C$/.test(focusId) ? 'pvStC' : 'pvStX'); if (el && el.offsetParent) el.focus(); }
   }
   async function pvLoad() {
-    try { const r = await api('GET', '/api/provider/status'); pvIas = r && r.ias ? r.ias : null; } catch (e) { pvIas = null; }
+    const n = cnTick('pv');
+    try { const r = await api('GET', '/api/provider/status'); pvIas = r && r.ias ? r.ias : { claude: { error: '' }, codex: { error: '' } }; } catch (e) { pvIas = { claude: { error: '' }, codex: { error: '' } }; }
+    if (!cnFresh('pv', n)) return;
     if (pvProvider() === 'claude' || pvProvider() === 'none') { pvRender(); return; }
-    try { pvInfo = await api('GET', '/api/codex/status'); } catch (e) { pvInfo = { error: 'No pude leer el estado.' }; }
+    let info; try { info = await api('GET', '/api/codex/status'); } catch (e) { info = { error: 'No pude leer el estado.' }; }
+    if (!cnFresh('pv', n)) return;
+    pvInfo = info;
     if (pvInfo && pvInfo.ok === false) pvInfo = { error: pvInfo.error || 'No pude leer el estado.' };
     pvRender();
   }
@@ -109,10 +117,13 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest && e.target.closest('button');
     if (!t) return;
+    if (t.getAttribute('aria-disabled') === 'true') return;
     if (t.id === 'pvInstall') pvAct('install');
     else if (t.id === 'pvConnC') pvConnClaude();
+    else if (t.id === 'pvRetryC' || t.id === 'pvRetryX') pvLoad();
     else if (t.id === 'pvRemove') pvAct('uninstall');
     else if (t.dataset && t.dataset.tab === 'config') pvLoad();
   });
+  cnWatch(() => { const tc = $('#tab-config'); if (!pvBusy && tc && !tc.hidden) pvLoad(); });
   let pvLastProv = null;
   function pvOnState() { const c = pvProvider(); if (c !== pvLastProv) { pvLastProv = c; pvLoad(); } pvRender(); }

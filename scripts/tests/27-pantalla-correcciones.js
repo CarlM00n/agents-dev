@@ -7,7 +7,7 @@ module.exports = async (T) => {
   const PUB = path.join(T.scriptsDir, '..', 'public'), SERVER = path.join(T.scriptsDir, '..', 'server', 'server.js');
   const rd = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
   const pv = rd('ui-provider.js'), html = rd('index.html'), app = rd('app.js'), ag = rd('ui-agents.js'), wl = rd('ui-welcome.js'), mod = rd('ui-modals.js');
-  assert.ok(pv.includes('Aún no tengo ninguna') && pv.includes('Conectar Claude Code') && pv.includes('exportNotice'), 'Tu IA: opción none, panel de Claude y aviso de exportación');
+  assert.ok(pv.includes('Aún no tengo ninguna') && pv.includes('pvConnC') && rd('ui-conn.js').includes("'Conectar ' + n") && rd('ui-conn.js').includes("claude: 'Claude Code'") && pv.includes('exportNotice'), 'Tu IA: opción none, panel de Claude y aviso de exportación');
   assert.ok(wl.includes('r.summary') && wl.includes('wlBusy'), 'bienvenida: summary y Continuar desactivado');
   assert.ok(mod.includes("e.key !== 'Tab'") && mod.includes('#btnHelp'), 'foco atrapado y devuelto');
   assert.ok((html.match(/aria-controls="tab-/g) || []).length === 5 && (html.match(/role="tabpanel"/g) || []).length === 5, 'pestañas con aria-controls y tabpanel');

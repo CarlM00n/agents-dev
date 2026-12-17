@@ -15,7 +15,7 @@ module.exports = async (T) => {
   try {
     // ---- estado inicial y elección sin conectar
     let s = await st();
-    assert.deepStrictEqual(Object.keys(s), ['ok', 'gemini', 'connected', 'hooksInstalled', 'readable', 'state', 'label', 'hooksFile', 'lastEvents', 'experimental']);
+    assert.deepStrictEqual(Object.keys(s), ['ok', 'gemini', 'connected', 'hooksInstalled', 'readable', 'detail', 'state', 'label', 'hooksFile', 'lastEvents', 'experimental', 'reason', 'missingEvents']);
     assert.ok(!s.gemini && !s.connected && s.readable && s.experimental && s.hooksFile === '~/.gemini/config/hooks.json', JSON.stringify(s));
     assert.strictEqual((await post('', {})).status, 400);
     let r = await post('', { enabled: true });

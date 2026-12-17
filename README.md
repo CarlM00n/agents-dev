@@ -41,7 +41,7 @@ al terminar su respuesta). Más abajo está explicado paso a paso.
 ## 2. Instalar (2 minutos)
 
 1. Abre **VS Code** o **Antigravity**.
-2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.16.0.vsix`.
+2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.17.0.vsix`.
 3. Cuando pregunte, pulsa **Instalar** para añadir los *hooks* de Claude Code. Es lo que conecta a Claude con la
    oficina (modifica `~/.claude/settings.json`, con copia de seguridad, y no borra tus otros hooks).
 4. **Cierra y vuelve a abrir tus sesiones de Claude Code.** Ya aparecerán en la oficina.
@@ -615,6 +615,21 @@ El bloque de contexto de `CLAUDE.md`, la guía al compactar y los reportes de `i
 - Lo que versiones anteriores ya hayan mezclado en un reporte no se separa solo: revísalo a mano, sobre todo antes de publicar un repositorio.
 
 **Límites conocidos:** si eliges como carpeta de reportes una que está **dentro** de un proyecto, los reportes de los demás proyectos no se escriben y no hay aviso. Con una carpeta externa compartida, los reportes anteriores sin nombre de proyecto se quedan ahí sin actualizarse.
+
+## Estado de cada conexión (Claude Code, Codex, Gemini, Copilot)
+
+En **Ajustes → Tu IA** y en la bienvenida cada IA muestra su estado y solo los botones que tienen sentido:
+
+| Estado | Qué ves |
+|---|---|
+| Conectada | «✔ Conectada» y **Quitar** (Claude Code no tiene «Quitar»: no hay forma de desconectarlo desde aquí) |
+| Conexión vieja o incompleta | «⚠ Hay que volver a conectar» y **Reconectar** |
+| Sin conectar o no encontrada | **Conectar** (si no se encontró, te avisa y puedes conectar igual) |
+| Archivo de hooks ilegible | El motivo y solo **Reintentar**; no se sobrescribe |
+
+El estado se vuelve a leer al abrir Ajustes y al volver a la ventana, así que conectar por consola o borrar los hooks a mano se refleja sin recargar. Mientras carga no hay botones. Un archivo de hooks que es un **enlace** (por ejemplo, de tus dotfiles) se lee normal si apunta dentro de tu carpeta personal; si sale de ella se bloquea y se explica. Un archivo **vacío** se puede conectar sin perder nada; uno con formato inesperado (`[]`) no se toca.
+
+**Límite:** Claude Code y Codex no detectan que el puerto haya cambiado ni que el script se haya borrado; Gemini y Copilot sí.
 
 ## GitHub Copilot (EXPERIMENTAL, solo observa)
 

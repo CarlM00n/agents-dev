@@ -332,6 +332,13 @@ Límites conocidos: carpeta de reportes dentro de un proyecto deja fuera a los d
 
 Real: una captura con Copilot gratis de VS Code mostró cinco tipos de aviso y sus campos. **No** probado: el archivo de hooks que escribe Agent Office con un Copilot real, el 3D con etiquetas largas, VS Code ni Windows. Límite: Claude lanzado desde una terminal de Copilot que hereda `COPILOT_HOOK_DIR` se descarta.
 
+## 0.17.0: estado de las conexiones — HECHO
+
+- Los botones «Conectar» ya no se muestran siempre: conectada → «✔ Conectada» + «Quitar»; vieja → «Reconectar»; ilegible → «Reintentar» (campo `reason` en el servidor para las 4 IAs).
+- Un archivo de hooks que es un enlace dentro de tu carpeta personal se trata como un archivo normal; archivo vacío conectable; el servidor nunca sobrescribe un archivo ilegible.
+
+Verificado con `npm test` y con QA y Ciberseguridad (Chrome sin pantalla, archivos de prueba). **No** probado con Claude Code, Codex, Gemini ni Copilot reales, ni en VS Code o Windows. Límite: Claude y Codex no detectan puerto cambiado ni script borrado.
+
 ## Pendiente
 
 - Probar con un Codex real.

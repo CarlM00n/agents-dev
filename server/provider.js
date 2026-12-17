@@ -15,7 +15,7 @@ const { agentSpecs, codexInstall, hookScript } = require('./codex');
 const { geminiOn } = require('./gemini');
 const { S, save } = require('./state');
 const { DEFAULT_TEAM } = require('./team-base');
-const { slugify, tildeText } = require('./utils');
+const { slugify, tildeText, writeFailText } = require('./utils');
 
 const PROVIDERS = ['claude', 'codex', 'both', 'none'];
 const COMMANDS_NOTICE = 'Los comandos de chat (/PO-Plan, /tarea, /oficina, /revisar) son de Claude Code: con tu IA actual no se instalan.';
@@ -40,15 +40,30 @@ function detectClaude() {
   }
   return { found: dirExists || !!onPath, dirExists, onPath: !!onPath };
 }
+// Mismo criterio que `connect` (hooksLib.inspect/installSafe, con la misma carpeta raíz): un enlace que queda dentro de la carpeta personal se lee
+// con normalidad; uno que sale, un JSON roto o un formato raro ([], «hooks» que no es objeto) cuenta como ilegible y no se toca; vacío = se puede crear.
+const claudeRoot = () => process.env.OFFICE_CLAUDE_DIR || os.homedir();
 function claudeHooksStatus() {
   const file = claudeSettings();
-  let json = null, readable = true;
-  try { json = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}; } catch { readable = false; }
-  const hooks = (json && typeof json === 'object' && json.hooks && typeof json.hooks === 'object') ? json.hooks : {};
+  let i = hooksLib.inspect(file, claudeRoot());
+  const bad = (x) => x !== undefined && (x === null || typeof x !== 'object' || Array.isArray(x));
+  if (i.state === 'ok' && (bad(i.json.hooks) || (i.json.hooks && hooksLib.EVENTS.some(([ev]) => i.json.hooks[ev] !== undefined && !Array.isArray(i.json.hooks[ev]))))) i = { state: 'format', json: null };
+  const readable = i.state === 'absent' || i.state === 'empty' || i.state === 'ok';
+  const hooks = (i.state === 'ok' && i.json.hooks) || {};
   const isOurs = (e) => e && Array.isArray(e.hooks) && e.hooks.some((h) => String(h && h.command || '').includes(hooksLib.MARKER));
   const all = hooksLib.EVENTS.map(([ev]) => ev);
   const present = all.filter((ev) => Array.isArray(hooks[ev]) && hooks[ev].some(isOurs));
-  return { file, readable, events: present, missing: all.filter((e) => !present.includes(e)), installed: present.length === all.length };
+  return { file, readable, detail: hooksLib.detailOf(i.state, i.why), events: present, missing: all.filter((e) => !present.includes(e)), installed: present.length === all.length };
+}
+// reason (aditivo): ok | stale | missing | not-found | unreadable. Un archivo ilegible o enlace bloqueado NUNCA se sobrescribe.
+// LÍMITE conocido: en Claude Code y Codex «ok» solo significa que están todos los eventos con nuestra marca. NO se detecta que el puerto
+// del comando haya cambiado ni que el script del hook (o Node) se haya borrado: eso sí lo ven Gemini y Copilot (guardan puerto y rutas). Para
+// Claude/Codex, si el servidor cambia de puerto o se mueve el script, hay que volver a pulsar «Conectar».
+function reasonOf({ unreadable, installed, anyEvent, found }) {
+  if (unreadable) return 'unreadable';
+  if (installed) return 'ok';
+  if (anyEvent) return 'stale';
+  return found ? 'missing' : 'not-found';
 }
 const stateOf = (installed, found) => (installed ? 'connected' : found ? 'needs-install' : 'not-found');
 const LABEL = { connected: 'Conectada', 'needs-install': 'Falta instalar', 'not-found': 'No encontrada' };
@@ -63,12 +78,14 @@ function teamFiles() {
 
 function status() {
   const cd = detectClaude(), ch = claudeHooksStatus(), xd = codex.detect(), xh = codex.status();
+  const cr = reasonOf({ unreadable: !ch.readable, installed: ch.installed, anyEvent: ch.events.length > 0, found: cd.found });
+  const xr = reasonOf({ unreadable: xh.unreadable, installed: xh.hooksInstalled, anyEvent: xh.events.length > 0, found: xd.found });
   const cs = stateOf(ch.installed, cd.found), xs = stateOf(xh.hooksInstalled, xd.found);
   return {
     provider: providerOf(), providerChosen: !!S.settings.providerChosen, needsProvider: needsProvider(), pendingExport: !!S.settings.pendingExport,
     ias: {
-      claude: { state: cs, label: LABEL[cs], hooksInstalled: ch.installed, missingEvents: ch.missing, settingsFile: tildeText(ch.file), settingsReadable: ch.readable, found: cd.found, dirExists: cd.dirExists, onPath: cd.onPath },
-      codex: { state: xs, label: LABEL[xs], hooksInstalled: xh.hooksInstalled, missingEvents: xh.missing, hooksFile: tildeText(xh.hooksFile), found: xd.found, dirExists: xd.dirExists, onPath: xd.onPath, experimental: true, warnings: xh.warnings },
+      claude: { state: cs, label: LABEL[cs], hooksInstalled: ch.installed, missingEvents: ch.missing, settingsFile: tildeText(ch.file), settingsReadable: ch.readable, detail: ch.detail, found: cd.found, dirExists: cd.dirExists, onPath: cd.onPath, reason: cr },
+      codex: { state: xs, label: LABEL[xs], hooksInstalled: xh.hooksInstalled, missingEvents: xh.missing, hooksFile: tildeText(xh.hooksFile), detail: xh.detail, found: xd.found, dirExists: xd.dirExists, onPath: xd.onPath, experimental: true, warnings: xh.warnings, reason: xr },
     },
     team: teamFiles(), commandsNotice: commandsAllowed() ? '' : COMMANDS_NOTICE,
     notes: ['Agent Office no ejecuta Claude Code ni Codex: solo mira si sus archivos de hooks están escritos. Después de conectar, reinicia tus sesiones abiertas.'],
@@ -130,7 +147,7 @@ function connect(which) {
     try { out.results[name] = { ok: true, ...fn() }; } catch (e) {
       out.ok = false;
       const known = e && (e.code === 'BADJSON' || e.code === 'LINK' || e.code === 'CHANGED');
-      out.results[name] = { ok: false, code: (e && e.code) || 'ERROR', error: tildeText(known ? e.message + ' No cambié nada.' : `No pude escribir en tu carpeta de ${name === 'claude' ? 'Claude Code (~/.claude)' : 'Codex (~/.codex)'}. Revisa que se pueda escribir.`) };
+      out.results[name] = { ok: false, code: (e && e.code) || 'ERROR', error: tildeText(known ? e.message + ' No cambié nada.' : writeFailText(e, 'conectar', name === 'claude' ? 'Claude Code' : 'Codex', name === 'claude' ? '~/.claude' : '~/.codex')) };
     }
   };
   if (wantsClaude(which)) {
