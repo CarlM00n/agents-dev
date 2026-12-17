@@ -12,6 +12,9 @@
   ];
   const WL_NAME = { claude: 'Claude Code', codex: 'Codex' };
   let wlGem = false, wlGemTouched = false, wlGemInfo = null, wlAutoNone = false;
+  let wlCop = false, wlCopTouched = false, wlCopInfo = null; // Copilot (experimental, solo observa): casilla aparte, como Gemini
+  const wlAny = () => wlGem || wlCop;
+  const wlObs = () => [wlGem && 'Gemini', wlCop && 'Copilot'].filter(Boolean).join(' y ');
   let wlP = false, wlS = false, wlPick = '', wlInfo = null, wlNote = '', wlNoteBad = false, wlBusy = false, wlWarn = '';
   const wlIa = (id) => (wlInfo && wlInfo.ias && wlInfo.ias[id]) || null;
   const wlStateHtml = (id) => {
@@ -24,7 +27,7 @@
     return t;
   };
   function wlCardHtml([v, emo, name, help]) {
-    if (v === 'none' && wlGem) { name = 'Ni Claude Code ni Codex'; help = 'Solo uso Gemini, o conectaré otra después.'; }
+    if (v === 'none' && wlAny()) { name = 'Ni Claude Code ni Codex'; help = 'Solo uso ' + wlObs() + ', o conectaré otra después.'; }
     const ids = v === 'both' ? ['claude', 'codex'] : v === 'none' ? [] : [v];
     const need = ids.some((i) => { const x = wlIa(i); return !x || x.state !== 'connected'; });
     const tag = v === 'codex' || v === 'both' ? '<span class="pv-tag exp">Experimental · sin probar con un Codex real</span>' : '';
@@ -37,24 +40,33 @@
     const box = $('#wlBox'); if (!box || !$('#wlNote')) return;
     const go = $('#wlGo'); if (go) go.disabled = wlBusy; // mientras guarda o conecta no se puede pulsar otra vez
     const atGem = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#wlGemSt'));
+    const atCop = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#wlCopSt'));
     box.innerHTML = WL_OPTS.map(wlCardHtml).join('');
     const none = wlPick === 'none';
     const nt = $('#wlNote');
     nt.className = 'small ' + (wlNoteBad ? 'warn' : 'ok');
     nt.textContent = wlNote;
-    $('#wlNone').hidden = !none || wlGem;
+    $('#wlNone').hidden = !none || wlAny();
     $('#wlGem').checked = wlGem;
     $('#wlGem').closest('label').classList.toggle('on', wlGem);
     $('#wlGemSt').hidden = !wlGem;
     const gmNeed = !(wlGemInfo && wlGemInfo.state === 'connected');
     $('#wlGemSt').innerHTML = `<div class="small">${gmStateHtml(wlGemInfo)}</div><div class="small mut">${gmNeed ? 'Al conectar, Agent Office añade sus avisos (hooks) a tu configuración de Gemini. ' : ''}Solo observa: no le manda tareas ni contexto. Para comprobarlo, pídele algo que use una herramienta (puede que su menú de hooks no se vea).</div>${gmNeed ? `<button type="button" id="wlGemConn" ${wlBusy ? 'disabled' : ''}>Conectar Gemini</button>` : ''}`;
+    $('#wlCop').checked = wlCop;
+    $('#wlCop').closest('label').classList.toggle('on', wlCop);
+    $('#wlCopSt').hidden = !wlCop;
+    const cpNeed = !(wlCopInfo && wlCopInfo.state === 'connected');
+    $('#wlCopSt').innerHTML = `<div class="small">${cplStateHtml(wlCopInfo)}</div><div class="small mut">${cpNeed ? 'Al conectar, Agent Office añade un archivo de avisos (hooks) en tu carpeta de Copilot. ' : ''}Solo observa: no le manda tareas ni contexto. Después de conectar, cierra VS Code del todo (Cmd+Q) y ábrelo otra vez. No ve el agente de Copilot en la nube de GitHub.</div>${cpNeed ? `<button type="button" id="wlCopConn" ${wlBusy ? 'disabled' : ''}>Conectar Copilot</button>` : ''}`;
     if (atGem) wlGemFocus();
+    if (atCop) wlCopFocus();
     const r = box.querySelector('input:checked'); if (r && document.activeElement === document.body) r.focus();
   }
+  function wlCopFocus() { const b = $('#wlCopConn'); (b && !b.disabled ? b : $('#wlCop')).focus(); }
   function wlGemFocus() { const b = $('#wlGemConn'); (b && !b.disabled ? b : $('#wlGem')).focus(); }
   async function wlLoad() {
     try { const r = await api('GET', '/api/provider/status'); wlInfo = r && r.ias ? r : null; } catch (e) { wlInfo = null; }
     try { const g = await api('GET', '/api/gemini/status'); wlGemInfo = g && g.ok ? g : { error: (g && g.error) || '' }; } catch (e) { wlGemInfo = { error: '' }; }
+    try { const c = await api('GET', '/api/copilot/status'); wlCopInfo = c && c.ok ? c : { error: (c && c.error) || '' }; } catch (e) { wlCopInfo = { error: '' }; }
     wlPaint();
   }
   async function wlGemConnect() {
@@ -65,24 +77,34 @@
     else { wlNote = gmFail(r) + ' Puedes seguir y conectarlo después en Ajustes → Tu IA.'; wlNoteBad = true; }
     wlPaint(); wlGemFocus(); wlLoad();
   }
+  async function wlCopConnect() {
+    wlBusy = true; wlCopTouched = true; wlNote = 'Conectando…'; wlNoteBad = false; $('#wlCop').focus(); wlPaint(); $('#wlCop').focus();
+    const r = await api('POST', '/api/copilot/connect', {});
+    wlBusy = false;
+    if (r && r.ok) { wlCopInfo = r.status; wlNote = 'Listo, conecté Copilot. Cierra VS Code del todo (Cmd+Q) y ábrelo otra vez.'; wlNoteBad = false; }
+    else { wlNote = cplFail(r) + ' Puedes seguir y conectarlo después en Ajustes → Tu IA.'; wlNoteBad = true; }
+    wlPaint(); wlCopFocus(); wlLoad();
+  }
   function wlStep1() {
     wlPick = ''; wlNote = ''; wlNoteBad = false; wlBusy = false;
-    wlGem = gmOn(); wlGemTouched = false; wlAutoNone = false;
+    wlGem = gmOn(); wlGemTouched = false; wlAutoNone = false; wlCop = cplOn(); wlCopTouched = false;
     openModal(`<p class="mut small" id="wlStepN">Paso 1 de 2</p><h2>👋 ¿Qué IA usas?</h2>
       <p class="mut">Agent Office muestra a los agentes de la IA que ya usas. Elige una; puedes cambiarla cuando quieras en <b>Ajustes → Tu IA</b>.</p>
       <fieldset class="pv-fs"><legend class="small">Elige una opción</legend><div id="wlBox"></div></fieldset>
-      <fieldset class="pv-fs wl-gem"><legend class="small">Además (opcional)</legend><label class="pv-opt"><input type="checkbox" id="wlGem" name="wlGem"><span><b><span aria-hidden="true">🔭</span> También uso Gemini (Antigravity)</b> ${GM_TAG}<small>Se puede combinar con cualquier opción de arriba.</small></span></label><div class="wl-st" id="wlGemSt" hidden></div></fieldset>
+      <fieldset class="pv-fs wl-gem"><legend class="small">Además (opcional)</legend><label class="pv-opt"><input type="checkbox" id="wlGem" name="wlGem"><span><b><span aria-hidden="true">🔭</span> También uso Gemini (Antigravity)</b> ${GM_TAG}<small>Se puede combinar con cualquier opción de arriba.</small></span></label><div class="wl-st" id="wlGemSt" hidden></div>
+        <label class="pv-opt"><input type="checkbox" id="wlCop" name="wlCop"><span><b><span aria-hidden="true">🧑‍✈️</span> También uso GitHub Copilot (VS Code)</b> ${CPL_TAG}<small>Se puede combinar con cualquier opción de arriba. Solo observa.</small></span></label><div class="wl-st" id="wlCopSt" hidden></div></fieldset>
       <p><button type="button" class="wl-link" id="wlDunno">No sé cuál uso</button></p>
       <p class="warn small" id="wlNone" hidden><span aria-hidden="true">⚠</span> Sin una IA conectada no veré a nadie trabajar todavía. <b>Puedes seguir y conectar tu IA después en Ajustes → Tu IA.</b></p>
       <p id="wlNote" class="small" role="status" aria-live="polite"></p>
       <div class="actions"><button class="primary" id="wlGo">Continuar</button></div>`, 'welcome', true);
     wlPaint(); wlLoad();
-    mbody.onchange = (e) => { if (e.target && e.target.name === 'wlGem') { wlGem = e.target.checked; wlGemTouched = true; wlNote = ''; wlNoteBad = false; if (wlGem && !wlPick) { wlPick = 'none'; wlAutoNone = true; } else if (!wlGem && wlAutoNone) { wlPick = ''; wlAutoNone = false; } wlPaint(); } else if (e.target && e.target.name === 'wlProv') { wlPick = e.target.value; wlAutoNone = false; wlNote = ''; wlNoteBad = false; wlPaint(); const r = mbody.querySelector('input:checked'); if (r) r.focus(); } };
+    mbody.onchange = (e) => { if (e.target && (e.target.name === 'wlGem' || e.target.name === 'wlCop')) { if (e.target.name === 'wlGem') { wlGem = e.target.checked; wlGemTouched = true; } else { wlCop = e.target.checked; wlCopTouched = true; } wlNote = ''; wlNoteBad = false; if (wlAny() && !wlPick) { wlPick = 'none'; wlAutoNone = true; } else if (!wlAny() && wlAutoNone) { wlPick = ''; wlAutoNone = false; } wlPaint(); } else if (e.target && e.target.name === 'wlProv') { wlPick = e.target.value; wlAutoNone = false; wlNote = ''; wlNoteBad = false; wlPaint(); const r = mbody.querySelector('input:checked'); if (r) r.focus(); } };
     mbody.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'wlDunno') { wlPick = 'claude'; wlAutoNone = false; wlNote = 'Si no estás seguro, empieza con Claude Code: no pasa nada si te equivocas, lo cambias en Ajustes → Tu IA.'; wlNoteBad = false; wlPaint(); }
       else if (b.id === 'wlConnect') wlConnect();
       else if (b.id === 'wlGemConn') wlGemConnect();
+      else if (b.id === 'wlCopConn') wlCopConnect();
       else if (b.id === 'wlGo') wlContinue();
     };
   }
@@ -113,6 +135,14 @@
       if (!g || !g.ok) { wlBusy = false; wlNote = gmFail(g); wlNoteBad = true; wlPaint(); return; }
     }
     S.settings = Object.assign({}, S.settings, { gemini: wlGem });
+    if (wlCop) {
+      const c = await api('POST', '/api/copilot/connect', {});
+      if (!c || !c.ok) { await api('POST', '/api/copilot', { enabled: true }); gmWarn = [gmWarn, 'Copilot quedó anotado, pero no se pudo conectar. ' + cplFail(c) + ' Puedes reintentarlo en Ajustes → Tu IA.'].filter(Boolean).join(' '); }
+    } else if (wlCopTouched || cplOn()) {
+      const c = await api('POST', '/api/copilot', { enabled: false });
+      if (!c || !c.ok) { wlBusy = false; wlNote = cplFail(c); wlNoteBad = true; wlPaint(); return; }
+    }
+    S.settings = Object.assign({}, S.settings, { copilot: wlCop });
     const r = await api('POST', '/api/provider', { provider: wlPick });
     wlBusy = false;
     const saved = !!(r && r.providerChosen && r.provider === wlPick); // el servidor guarda la IA aunque falle crear los archivos
@@ -127,7 +157,7 @@
     openModal(`<p class="mut small">Paso 2 de 2</p><h2>🚀 ¿Cómo quieres empezar?</h2>
       <p class="mut">Elige una vez. Después puedes cambiar, borrar o agregar ayudantes cuando quieras.</p>
       <div class="two">
-        <div class="cov"><h3><span aria-hidden="true">💻</span> Voy a programar</h3><p class="small"><b>Un equipo listo:</b> 8 ayudantes de IA que se reparten el trabajo (planear, programar, probar).</p>${none ? `<p class="small mut">${gmOnly() ? 'Gemini solo se observa: el equipo quedará anotado y se creará si conectas Claude Code o Codex.' : 'Aún no conectaste tu IA: el equipo quedará anotado y se creará cuando la conectes.'}</p>` : ''}<button class="primary" id="setupDev">Crear mi equipo</button></div>
+        <div class="cov"><h3><span aria-hidden="true">💻</span> Voy a programar</h3><p class="small"><b>Un equipo listo:</b> 8 ayudantes de IA que se reparten el trabajo (planear, programar, probar).</p>${none ? `<p class="small mut">${obsOnly() ? esc(obsName()) + ' ' + obsV('solo se observa', 'solo se observan') + ': el equipo quedará anotado y se creará si conectas Claude Code o Codex.' : 'Aún no conectaste tu IA: el equipo quedará anotado y se creará cuando la conectes.'}</p>` : ''}<button class="primary" id="setupDev">Crear mi equipo</button></div>
         <div class="cov"><h3><span aria-hidden="true">✨</span> Crear desde cero</h3><p class="small">No se crea nada. Tú armas tu propio equipo con <b>＋ Agente o subagente</b>, con los puestos y nombres que quieras.</p><button id="setupScratch">Empezar desde cero</button></div>
       </div><p id="setupMsg" class="small ${wlWarn ? 'warn' : ''}" role="status" aria-live="polite">${esc(wlWarn)}</p>`, 'setup', true);
     $('#setupDev').onclick = () => chooseSetup('dev');

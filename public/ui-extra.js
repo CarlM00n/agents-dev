@@ -8,6 +8,7 @@
     wlMaybe();
     pvOnState();
     gmOnState();
+    cplOnState();
     let aw = document.getElementById('authWarn');
     if (S.settings && S.settings.authWarn) {
       if (!aw) { aw = document.createElement('div'); aw.id = 'authWarn'; aw.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#7a5a00;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;text-align:center'; document.body.appendChild(aw); }

@@ -36,8 +36,8 @@ function placeholderOf(r) {
     subagentType: r.kind === 'sub' ? r.slug : '', source: 'registro', createdAt: r.createdAt, lastSeen: r.createdAt, tools: 0, placeholder: true, regId: r.id,
   };
 }
-// Antigravity y las sesiones de Codex solo se observan (nunca reciben tareas): no «ocupan» a un registrado con el mismo nombre.
-const observedOnly = (a) => a.source === 'antigravity' || (a.source === 'codex' && a.kind === 'main');
+// Antigravity, Copilot y las sesiones de Codex solo se observan (nunca reciben tareas): no «ocupan» a un registrado con el mismo nombre.
+const observedOnly = (a) => a.source === 'antigravity' || a.source === 'copilot' || (a.source === 'codex' && a.kind === 'main');
 const isLiveFor = (r) => [...S.agents.values()].some((a) => !observedOnly(a) && slugify(assignKey(a)) === slugify(regKey(r)));
 const resolveAgent = (id) => {
   const a = S.agents.get(id);

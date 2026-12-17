@@ -46,6 +46,9 @@ function subForAgentId(main, agentId, type, create = true) {
 function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmit
   const ev = p.hook_event_name;
   if (!ev) return '';
+  // Copilot (u otro origen que no sea Codex) NUNCA se procesa como Claude: el hook de Claude lo marca si lo ejecuta Copilot (ver hooks/agent-office-report.js).
+  // Sus eventos útiles llegan por /api/copilot/hook; aquí se descartan para no crear agentes cc:, tareas, entregas ni contexto.
+  if (p.agent_office_source && p.agent_office_source !== 'codex') return '';
   const sid = p.session_id || 'sin-sesion';
   const cwd = p.cwd || '';
   // Codex (experimental): el hook añade agent_office_source (no `source`, que ya usa SessionStart). Solo se OBSERVA: nunca devolvemos contexto ni bloqueos.

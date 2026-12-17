@@ -56,6 +56,8 @@ Product Owner (General) · Developer en Jefe, dev-fixer y Diseñador UX/UI (Auto
 
 · 0.15.0: contexto, entregas e `ia-reports` separados por carpeta de proyecto (`server/project.js`; subcarpeta = mismo proyecto solo dentro de un repo git, HOME nunca es padre; lo antiguo sin carpeta queda en espera); Gemini/Antigravity en «Tu IA» (`server/gemini.js`, `public/ui-gemini.js`, `settings.gemini`); el hook de Antigravity usa un Node real. **Aprendido:** el bloque de contexto escribió datos de otro proyecto en este repo público: revisar `git diff CLAUDE.md` antes de cada commit.
 
+· 0.16.0 GitHub Copilot (VS Code) experimental solo observador (`lib/copilot.js`, `server/copilot.js`, `public/ui-copilot.js`, `scripts/copilot.js`, ids `gh:`, hook `--copilot`; el hook de Claude descarta eventos con `COPILOT_HOOK_DIR` sin enviar contenido; sesiones de más de 30+30 min se retiran); etiqueta visual `nombre(IA)` (helpers `visName`/`iaTag` en `app.js`, solo al mostrar, nunca cambia claves).
+
 ## Pendiente / ideas
 - (hecho en 0.9.7) Los archivos del equipo base se crean solos al sembrar el equipo.
 - (hecho en 0.9.7) Si el subagente elegido no existe en Claude Code, se sugiere delegar a otro del mismo puesto que sí exista; si no hay, Claude asume el puesto.

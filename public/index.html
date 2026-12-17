@@ -50,6 +50,7 @@
         <div class="toolbar">
           <button id="btnNewTask" class="primary">＋ Nueva tarea</button>
           <select id="bFilter" title="Ver solo las tareas de un agente"></select>
+          <input id="bFind" type="search" placeholder="Buscar: nombre o IA" aria-label="Buscar tareas por agente o por IA (por ejemplo: copilot)" autocomplete="off" maxlength="60">
           <button id="clearDone" title="Borra las tareas de la columna Hecho">Limpiar “Hecho”</button>
         </div>
         <p class="mut small">Arrastra una tarjeta a otra columna para cambiar su estado.</p>
@@ -63,6 +64,7 @@
       <section id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config" hidden>
         <div id="providerBox"></div>
         <div id="geminiBox"></div>
+        <div id="copilotBox"></div>
         <p class="mut">Equipos y columnas en JSON. <code>match</code> es una expresión regular que se compara con el nombre del agente, su carpeta y su tipo de subagente.</p>
         <textarea id="cfgText" spellcheck="false"></textarea>
         <div class="row"><button id="cfgSave">Guardar ajustes</button><span id="cfgMsg" class="mut"></span></div>
@@ -87,6 +89,7 @@
   <script src="ui-board.js"></script>
   <script src="ui-meetings.js"></script>
   <script src="ui-gemini.js"></script>
+  <script src="ui-copilot.js"></script>
   <script src="ui-provider.js"></script>
   <script src="ui-welcome.js"></script>
   <script src="ui-extra.js"></script>

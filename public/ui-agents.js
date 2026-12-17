@@ -54,14 +54,14 @@
   function createdView(entry, task, file) {
     const isSub = entry.kind === 'sub', usage = usageText(entry, task);
     const fileMsg = !isSub ? '' : file && file.ok ? `<p class="ok">📁 Archivo creado: <code>${esc(file.path)}</code><br><small class="mut">${(S.settings || {}).provider === 'codex' ? 'Si Codex ya estaba abierto, reinícialo para que lo vea.' : 'Si tu sesión de Claude Code ya estaba abierta, reiníciala (o usa <code>/agents</code>) para que lo vea.'}</small></p>`
-      : file && file.deferred ? `<p class="mut">📝 ${gmOnly() ? 'Con Gemini Agent Office solo observa: su archivo se creará si conectas Claude Code o Codex en Ajustes → Tu IA.' : 'Aún no hay IA conectada: su archivo se creará cuando la conectes en Ajustes → Tu IA.'}</p>`
+      : file && file.deferred ? `<p class="mut">📝 ${obsOnly() ? 'Con '+obsName()+' Agent Office solo observa: su archivo se creará si conectas Claude Code o Codex en Ajustes → Tu IA.' : 'Aún no hay IA conectada: su archivo se creará cuando la conectes en Ajustes → Tu IA.'}</p>`
       : file && file.exists ? `<p class="warn">⚠ Ya existe un archivo con ese nombre que no creó Agent Office, así que no lo toqué. <button id="forceExp">Reemplazarlo</button></p>`
       : file ? `<p class="warn">⚠ ${esc(failText('crear el archivo', file, 'usa el botón «📁 Crear en mi IA» de su ficha para reintentar.'))}</p>` : `<p class="mut">No creaste el archivo: ${esc(iaWord())} no conocerá a este subagente hasta que lo crees (botón «📁 Crear en mi IA» en su ficha).</p>`;
     openModal(`
       <h2>✅ «${esc(entry.name)}» creado</h2>
-      <p>${isSub ? 'Ya aparece en la oficina como <b>registrado</b>, sentado en su sala y en espera.' : gmOnly() ? 'Quedó registrado. Con Gemini Agent Office solo observa: este agente se activaría con Claude Code, en la carpeta con este nombre.' : 'Aparecerá activo cuando abras Claude Code dentro de la carpeta con este nombre.'}${task ? `<br>Su primera tarea quedó en el tablero.` : ''}</p>
+      <p>${isSub ? 'Ya aparece en la oficina como <b>registrado</b>, sentado en su sala y en espera.' : obsOnly() ? 'Quedó registrado. Con ' + esc(obsName()) + ' Agent Office solo observa: este agente se activaría con Claude Code, en la carpeta con este nombre.' : 'Aparecerá activo cuando abras Claude Code dentro de la carpeta con este nombre.'}${task ? `<br>Su primera tarea quedó en el tablero.` : ''}</p>
       ${fileMsg}
-      ${isSub ? `<p><b>${gmOnly() ? 'Frase para Claude Code (Gemini no conoce a este ayudante):' : 'Cómo pedírselo a Claude:'}</b></p><pre class="out">${esc(usage || `Usa el subagente "${entry.slug}" para: …`)}</pre><div class="actions"><button id="cpUse" class="primary">📋 Copiar</button><button id="addAnother">＋ Agregar otro</button><button id="okClose">Listo</button></div>`
+      ${isSub ? `<p><b>${obsOnly() ? 'Frase para Claude Code (' + obsName() + ' no ' + obsV('conoce', 'conocen') + ' a este ayudante):' : 'Cómo pedírselo a Claude:'}</b></p><pre class="out">${esc(usage || `Usa el subagente "${entry.slug}" para: …`)}</pre><div class="actions"><button id="cpUse" class="primary">📋 Copiar</button><button id="addAnother">＋ Agregar otro</button><button id="okClose">Listo</button></div>`
         : '<div class="actions"><button id="addAnother">＋ Agregar otro</button><button id="okClose" class="primary">Listo</button></div>'}`, 'created');
     $('#okClose').onclick = closeModal;
     $('#addAnother').onclick = () => addAgentForm({ kind: entry.kind });
@@ -84,7 +84,7 @@
     if (action === 'usage') {
       const t = `Usa el subagente "${entry.slug}" para: `;
       const extra = (entry.commands || []).length ? `<h3>Otras frases de su perfil</h3><pre class="out">${entry.commands.map(esc).join('\n')}</pre>` : '';
-      openModal(`<h2>${gmOnly() ? 'Frase para Claude Code' : 'Cómo pedírselo a Claude'}</h2>${gmOnly() ? '<p class="warn small">Gemini no conoce a este ayudante: la frase sirve en Claude Code.</p>' : ''}<pre class="out">${esc(t)}…</pre>${extra}<p class="mut small">También puedes escribir <code>@agent-${esc(entry.slug)}</code> en Claude Code y elegirlo de la lista.</p><div class="actions"><button id="cpUse" class="primary">📋 Copiar</button><button id="okClose">Cerrar</button></div>`);
+      openModal(`<h2>${obsOnly() ? 'Frase para Claude Code' : 'Cómo pedírselo a Claude'}</h2>${obsOnly() ? '<p class="warn small">' + esc(obsName()) + ' no ' + obsV('conoce', 'conocen') + ' a este ayudante: la frase sirve en Claude Code.</p>' : ''}<pre class="out">${esc(t)}…</pre>${extra}<p class="mut small">También puedes escribir <code>@agent-${esc(entry.slug)}</code> en Claude Code y elegirlo de la lista.</p><div class="actions"><button id="cpUse" class="primary">📋 Copiar</button><button id="okClose">Cerrar</button></div>`);
       $('#okClose').onclick = closeModal; $('#cpUse').onclick = (e) => copyBtn(e.target, t);
     } else if (action === 'export') {
       const run = async (overwrite) => {
@@ -165,7 +165,7 @@
     const made = r.created || [], errs = (r.errors || []).map((x) => (typeof x === 'string' ? x : (x && (x.error || x.message)) || '')).filter(Boolean);
     const extraMsg = (r.notice ? `<p class="${r.deferred ? 'mut' : 'warn'} small">${esc(r.notice)}</p>` : '') + (errs.length ? `<p class="warn small">No se pudo crear: ${errs.slice(0, 5).map(esc).join(' · ')}.</p>` : '');
     openModal(`<h2>${r.deferred ? '📝 Anotado para cuando conectes tu IA' : r.ok && made.length ? '📁 Subagentes creados en ' + esc(iaWord()) : '📁 Crear en mi IA'}</h2>
-      ${r.deferred ? `<p>${gmOnly() ? 'Con Gemini Agent Office solo observa, así que no se creó ningún archivo. Se crearán si conectas Claude Code o Codex' : 'Todavía no elegiste ninguna IA, así que no se creó ningún archivo. Se crearán cuando la conectes'} en <b>Ajustes → Tu IA</b>.</p>${extraMsg}` : r.ok ? `<p>${made.length ? `Se crearon o actualizaron <b>${made.length}</b>: ${made.map((x) => `<code>${esc(x)}</code>`).join(', ')}.` : 'No había nada que crear.'}</p>
+      ${r.deferred ? `<p>${obsOnly() ? 'Con ' + esc(obsName()) + ' Agent Office solo observa, así que no se creó ningún archivo. Se crearán si conectas Claude Code o Codex' : 'Todavía no elegiste ninguna IA, así que no se creó ningún archivo. Se crearán cuando la conectes'} en <b>Ajustes → Tu IA</b>.</p>${extraMsg}` : r.ok ? `<p>${made.length ? `Se crearon o actualizaron <b>${made.length}</b>: ${made.map((x) => `<code>${esc(x)}</code>`).join(', ')}.` : 'No había nada que crear.'}</p>
       ${(r.skipped || []).filter((x) => !(r.links || []).includes(x)).length ? `<p class="warn small">No se tocaron (ya existían y no los creó Agent Office): ${r.skipped.filter((x) => !(r.links || []).includes(x)).map(esc).join(', ')}.</p>` : ''}
       ${(r.links || []).length ? `<p class="warn small">No se tocaron porque ${esc(r.reason || 'es un enlace simbólico')} (por seguridad): ${r.links.map(esc).join(', ')}.</p>` : ''}
       ${extraMsg}

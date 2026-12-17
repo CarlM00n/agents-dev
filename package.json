@@ -2,7 +2,7 @@
   "name": "agent-office",
   "displayName": "Agent Office",
   "description": "Oficina virtual 3D/2D para ver y organizar tus agentes y subagentes de Claude Code, dentro de VS Code o Antigravity.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "publisher": "agent-office-local",
   "license": "MIT",
   "private": true,

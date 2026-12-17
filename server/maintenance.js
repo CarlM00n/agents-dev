@@ -57,6 +57,10 @@ function cleanup() {
       if (m && m.bg && !subsOf(m.id).some(isBgActive)) closeBg(m, 'Se cerró sola: el trabajo en segundo plano dejó de dar señales.');
       continue;
     }
+    if (a.source === 'copilot') { const cpMs = Number(process.env.OFFICE_COPILOT_STALE_MS) || 30 * 60000; // sesiones de Copilot (solo se observan): sin señal 30 min → desconectada; desconectada 30 min → se retira
+      if (a.status !== 'offline' && now - a.lastSeen > cpMs) { a.status = 'offline'; a.tool = ''; a.detail = ''; a.offlineAt = now; a.stale = true; changed = true; continue; }
+      if (a.status === 'offline' && a.stale) { if (now - (a.offlineAt || 0) > cpMs) { S.agents.delete(a.id); changed = true; } continue; }
+    }
     if (a.status === 'done' && a.doneAt && now - a.doneAt > 30000) { S.agents.delete(a.id); changed = true; }
     else if (a.orphan && now - a.lastSeen > 90000) { S.agents.delete(a.id); changed = true; }
     else if (a.status === 'offline' && now - (a.offlineAt || 0) > 60000) { S.agents.delete(a.id); changed = true; }

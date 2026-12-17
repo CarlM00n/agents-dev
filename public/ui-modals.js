@@ -64,7 +64,7 @@
   }
   const ownerOrder = (key) => { const w = whoOf(key); return w ? [teamIdx(w.team), (S.config.roles || []).findIndex((r) => r.id === w.role) + 1 || 998, w.kind === 'main' ? 0 : 1, w.name] : [997, 0, 0, '']; };
   const cmpOwner = (p, q) => { const a = ownerOrder(p.key), b = ownerOrder(q.key); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || String(a[3]).localeCompare(b[3]) || q.updatedAt - p.updatedAt; };
-  const agentLabel = (a) => `${a.kind === 'sub' ? '🧩' : '🧑‍💼'} ${baseName(a, a.name)}${a.role ? ' · ' + roleLabel(a.role) : ''} · ${statusLabel(a)}`;
+  const agentLabel = (a) => `${a.kind === 'sub' ? '🧩' : '🧑‍💼'} ${visName(a, { name: a.name, noClone: true })}${a.role ? ' · ' + roleLabel(a.role) : ''} · ${statusLabel(a)}`;
   function agentOptions(selectedKey, noneLabel) {
     const opt = (a) => `<option value="${esc(a.id)}" ${taskKey(a).toLowerCase() === String(selectedKey || '').toLowerCase() && selectedKey ? 'selected' : ''}>${esc(agentLabel(a))}</option>`;
     const list = assignable(), teams = [...new Set(list.map((a) => a.team))].sort((p, q) => teamIdx(p) - teamIdx(q));
@@ -74,12 +74,12 @@
   const regOf = (key) => (S.registry || []).find((r) => (r.kind === 'sub' ? r.slug : r.name).toLowerCase() === String(key).toLowerCase());
   function whoOf(key) { // quién es el dueño de una tarea, para mostrarlo en la tarjeta
     if (!key) return null;
-    const same = S.agents.filter((x) => taskKey(x).toLowerCase() === key.toLowerCase()), a = same.find((x) => !x.clone) || same[0];
-    if (a) return { name: baseName(a, a.alias || a.name), team: a.team, role: a.role, kind: a.kind };
+    const same = S.agents.filter((x) => taskKey(x).toLowerCase() === key.toLowerCase()), a = same.find((x) => !x.clone && !watchOnly(x) && iaOf(x)) || same.find((x) => !x.clone && !watchOnly(x)) || same.find((x) => !x.clone) || same[0];
+    if (a) return { name: visName(a, { noClone: true }), html: visHtml(a, { noClone: true }), team: a.team, role: a.role, kind: a.kind };
     const r = regOf(key);
     return r ? { name: r.name, team: r.team, role: r.role, kind: r.kind } : { name: key, team: 'general', role: '', kind: 'main' };
   }
-  const chip = (who) => (who ? `<span class="who" style="border-color:${esc(teamColor(who.team))}">${who.kind === 'sub' ? '🧩' : '🧑‍💼'} ${esc(who.name)}${who.role ? ' <small>' + esc(roleLabel(who.role)) + '</small>' : ''}</span>` : '<span class="who none">⚠ Sin asignar</span>');
+  const chip = (who) => (who ? `<span class="who" style="border-color:${esc(teamColor(who.team))}">${who.kind === 'sub' ? '🧩' : '🧑‍💼'} ${who.html || esc(who.name)}${who.role ? ' <small>' + esc(roleLabel(who.role)) + '</small>' : ''}</span>` : '<span class="who none">⚠ Sin asignar</span>');
   const copyBtn = async (btn, text) => flash(btn, (await copyText(text)) ? '✔ Copiado' : 'No se pudo copiar');
 
   // ------------------------------------------------------------------ comandos de chat en 1 clic
@@ -144,10 +144,10 @@
     const notes = [r.notice, r.commandsNotice].filter(Boolean).map((t) => `<p class="warn small"><span aria-hidden="true">⚠</span> ${esc(t)}</p>`).join('');
     const ctxBtn = '<button id="ctxFromSetup">📝 Contar de qué trata mi proyecto</button>';
     let inner;
-    if (r.deferred) inner = `<h2><span aria-hidden="true">📝</span> Tu equipo quedó anotado</h2><p>${gmOnly() ? 'Con Gemini Agent Office solo observa, así que' : 'Como todavía no conectaste ninguna IA,'} los ${r.agents ? '<b>' + r.agents + '</b> ' : ''}ayudantes se crearán ${gmOnly() ? 'si conectas Claude Code o Codex' : 'cuando la conectes'}.</p><p><b>${gmOnly() ? 'Si también usas uno de ellos:' : 'Qué hacer:'}</b> entra a <b>Ajustes → Tu IA</b>, elige Claude Code, Codex o las dos y pulsa el botón <b>Conectar</b> de su panel.</p>${notes}`;
+    if (r.deferred) inner = `<h2><span aria-hidden="true">📝</span> Tu equipo quedó anotado</h2><p>${obsOnly() ? 'Con ' + esc(obsName()) + ' Agent Office solo observa, así que' : 'Como todavía no conectaste ninguna IA,'} los ${r.agents ? '<b>' + r.agents + '</b> ' : ''}ayudantes se crearán ${obsOnly() ? 'si conectas Claude Code o Codex' : 'cuando la conectes'}.</p><p><b>${obsOnly() ? 'Si también usas uno de ellos:' : 'Qué hacer:'}</b> entra a <b>Ajustes → Tu IA</b>, elige Claude Code, Codex o las dos y pulsa el botón <b>Conectar</b> de su panel.</p>${notes}`;
     else if (mode === 'dev') inner = `<h2><span aria-hidden="true">✅</span> Tu equipo está listo</h2><p>Se crearon <b>${r.agents}</b> ayudantes de IA, cada uno con su puesto.</p>${cmdOk ? '<p>También quedaron listos los atajos de chat: <code>/PO-Plan</code>, <code>/tarea</code>, <code>/oficina</code> y <code>/revisar</code>.</p>' : (prov === 'claude' || prov === 'both') ? `<p class="warn small"><span aria-hidden="true">⚠</span> No se pudieron instalar los atajos de chat${r.commands && r.commands.error ? ' (' + esc(r.commands.error) + ')' : ''}. Qué hacer: pulsa <b>⌨ Instalar comandos de chat</b> en la pestaña Agentes.</p>` : ''}${notes}<p><b>Qué hacer ahora:</b> reinicia ${ia}${prov === 'codex' ? '' : ' (o escribe <code>/clear</code> en Claude Code)'} para que vea a tus ayudantes.</p>${prov === 'claude' || prov === 'both' ? '<p class="mut small">Prueba: en el chat escribe <code>/PO-Plan</code> y lo que necesitas.</p>' : ''}`;
     else inner = `<h2><span aria-hidden="true">✨</span> Empezamos desde cero</h2><p>No se creó ningún agente. Pulsa <b>＋ Agente o subagente</b> para crear los tuyos. Si luego quieres el equipo listo, está en <b>Ajustes → Agregar el equipo base</b>.</p>${notes}`;
-    openModal(`${inner}<div class="actions">${gmOnly() ? '' : ctxBtn}<button class="primary" id="okClose">Entendido</button></div>`);
+    openModal(`${inner}<div class="actions">${obsOnly() ? '' : ctxBtn}<button class="primary" id="okClose">Entendido</button></div>`);
     $('#okClose').onclick = closeModal;
     if ($('#ctxFromSetup')) $('#ctxFromSetup').onclick = openContext;
   }

@@ -57,14 +57,30 @@
   const cloneOf = (t) => (t.status === 'doing' && !t.lost && t.inst ? (S.agents || []).find((a) => a.id === t.inst && a.clone) : null);
   const lostHtml = (t) => (t.lost && t.status === 'doing' ? `<div class="lost-box"><div>${esc(t.summary || 'No llegó el aviso de que terminara. Revísala.')}</div><div class="lost-acts"><button type="button" data-lost="done" data-id="${esc(t.id)}" aria-label="Ya está hecha: ${esc(t.title)}">✔ Ya está hecha</button><button type="button" data-lost="todo" data-id="${esc(t.id)}" aria-label="Volver a Por hacer: ${esc(t.title)}">↩ A «Por hacer»</button></div></div>` : '');
 
-  let boardSig = '', filterKey = '*';
+  let boardSig = '', filterKey = '*', findText = '';
+  // El filtro y la búsqueda comparan por CLAVE y también aceptan el texto visible («copilot», «agent-office(copilot)»)
+  const visOwners = (key) => S.agents.filter((a) => a.kind === 'main' && !a.clone && key && lc(taskKey(a)) === lc(key));
+  const visOwner = (key) => { const l = visOwners(key); return l.find((x) => !watchOnly(x) && iaOf(x)) || l[0]; };
+  const soloObserva = (key) => { const l = visOwners(key); return l.length > 0 && l.every(watchOnly); }; // todos los agentes con esa clave solo se observan
+  function resolveFilter(x) {
+    if (x === '*' || x === '') return x;
+    const m = S.agents.find((a) => lc(visName(a, { noClone: true })) === lc(x));
+    return m ? taskKey(m) : x;
+  }
+  const matchFind = (t) => {
+    const q = lc(findText).trim(); if (!q) return true;
+    if (lc(t.key).includes(q) || lc((whoOf(t.key) || {}).name).includes(q)) return true;
+    const o = visOwner(t.key); // solo el dueño que se ve en la tarjeta (el de Claude si lo hay), no otro agente con la misma clave
+    return !!o && (lc(visName(o)).includes(q) || lc(IA_NAME[iaOf(o)]).includes(q));
+  };
   const lc = (x) => String(x == null ? '' : x).toLowerCase(); // el filtro no distingue mayúsculas
-  const sendState = (t) => (t.status === 'done' ? '' : t.source === 'claude' ? '' : t.delivered ? '<span class="sent" title="Ya se le entregó a Claude">📨 entregada</span>' : t.dir === null ? `<span class="unsent" title="Es de antes de separar por proyecto: no sé de qué carpeta es y no se entrega sola">⏸ de antes, en espera</span> <button data-release="${esc(t.id)}" title="Se entregará en el proyecto donde escribas tu próximo mensaje">Entregar</button>` : t.key ? gmOnly() ? '<span class="unsent" title="Gemini no recibe tareas: queda anotada en el tablero">📌 anotada</span>' : '<span class="unsent" title="Se entrega a Claude cuando envíes tu siguiente mensaje (o al terminar, con el autopiloto)">⏳ por entregar</span>' : '');
+  const sendState = (t) => (t.status === 'done' ? '' : t.source === 'claude' ? '' : t.delivered ? '<span class="sent" title="Ya se le entregó a Claude">📨 entregada</span>' : t.dir === null ? `<span class="unsent" title="Es de antes de separar por proyecto: no sé de qué carpeta es y no se entrega sola">⏸ de antes, en espera</span> <button data-release="${esc(t.id)}" title="Se entregará en el proyecto donde escribas tu próximo mensaje">Entregar</button>` : t.key ? obsOnly() || soloObserva(t.key) ? '<span class="unsent" title="' + (obsOnly() ? esc(obsName()) + ' no ' + obsV('recibe', 'reciben') : 'Esta IA solo se observa y no recibe') + ' tareas: queda anotada en el tablero">📌 anotada</span>' : '<span class="unsent" title="Se entrega a Claude cuando envíes tu siguiente mensaje (o al terminar, con el autopiloto)">⏳ por entregar</span>' : '');
   function renderTasks(force) {
-    const sig = JSON.stringify([S.parallel, S.tasks, S.ideas, S.settings, S.po, filterKey, S.agents.map((a) => [a.id, a.name, a.alias, a.clone, a.role, a.status, a.placeholder, a.team]), S.registry]);
+    const sig = JSON.stringify([S.parallel, S.tasks, S.ideas, S.settings, S.po, filterKey, S.agents.map((a) => [a.id, a.name, a.alias, visName(a), a.source, a.clone, a.role, a.status, a.placeholder, a.team]), S.registry, findText]);
     if (!force && sig === boardSig) return;
     boardSig = sig;
     // filtro por agente
+    filterKey = resolveFilter(filterKey);
     // el filtro lista a TODOS los agentes (registrados y activos, como «Asignar a…»), no solo a los que hoy tienen tareas
     const taskKeys = [...new Set((S.tasks || []).map((t) => t.key))].filter(Boolean);
     const everyone = assignable(), known = new Set(everyone.map((a) => taskKey(a).toLowerCase()));
@@ -77,10 +93,10 @@
     const fopt = (k, name) => `<option value="${esc(k)}">${esc(name)}${nOpen(k) ? ` (${nOpen(k)})` : ''}</option>`;
     const fteams = [...new Set(everyone.map((a) => a.team))].sort((p, q) => teamIdx(p) - teamIdx(q));
     f.innerHTML = '<option value="*">Todos los agentes</option><option value="">⚠ Solo sin asignar</option>'
-      + fteams.map((t) => `<optgroup label="${esc(teamOf(t).name)}">${orderGroup(everyone.filter((a) => a.team === t)).map((a) => fopt(taskKey(a), a.alias || a.name)).join('')}</optgroup>`).join('')
+      + fteams.map((t) => `<optgroup label="${esc(teamOf(t).name)}">${orderGroup(everyone.filter((a) => a.team === t)).map((a) => fopt(taskKey(a), visName(a, { noClone: true, name: a.alias || a.name }))).join('')}</optgroup>`).join('')
       + (extra.length ? `<optgroup label="Sin agente">${extra.map((k) => fopt(k, (whoOf(k) || {}).name || k)).join('')}</optgroup>` : '');
     f.value = filterKey;
-    const show = (t) => filterKey === '*' || lc(t.key) === lc(filterKey) || (filterKey === '' && !t.key);
+    const show = (t) => (filterKey === '*' || lc(t.key) === lc(filterKey) || (filterKey === '' && !t.key)) && matchFind(t);
     const ap = S.settings && S.settings.autopilot;
     const ideas = (S.ideas || []).filter((i) => i.status !== 'done').slice().reverse();
     const IDEA_ST = { new: ['🟡', 'Por enviar al PO'], analyzing: ['🔵', 'El squad la está analizando'], planned: ['🟢', 'Plan listo'] };
@@ -108,11 +124,12 @@
     }).join('');
     const cur = document.activeElement, keepId = cur && cur.id && $('#taskBoard').contains(cur) ? cur.id : ''; // al repintar no se pierde el foco del interruptor
     const pc = !!(S.settings || {}).parallelCopies, cost = (S.parallel || {}).costNote || 'Trabajar con dos a la vez gasta más tokens.';
-    $('#taskBoard').innerHTML = `${gmOnly() ? '<p class="warn small">Con Gemini Agent Office solo observa: las tareas quedan anotadas en el tablero y no se entregan. Las opciones de abajo sirven cuando conectas Claude Code.</p>' : ''}<div class="apbar"><label class="sw" title="Cuando Claude termine y haya tareas nuevas asignadas, seguirá trabajando solo con ellas"><input type="checkbox" id="apToggle" ${ap ? 'checked' : ''}><span class="knob"></span><span class="swn">🤖 Autopiloto</span><small class="mut">⚠ El autopiloto gasta más tokens. ${gmOnly() ? 'No funciona con Gemini. Estado: ' + (ap ? 'activado' : 'apagado') + '.' : ap ? 'Estado: activado. Cuando Claude termina una respuesta, retoma solo las tareas nuevas. Si Claude está quieto, escríbele «sigue» una vez para arrancar.' : 'Estado: apagado. Las tareas llegan cuando escribes tu siguiente mensaje.'}</small></label><label class="sw" title="Manda menos texto a Claude: instrucciones más cortas, sin repetir lo que los agentes ya tienen en su archivo, y solo crea tarea con los mensajes que piden trabajo"><input type="checkbox" id="ecoToggle" ${(S.settings || {}).ecoMode !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💸 Modo ahorro</span><small class="mut">(instrucciones más cortas para gastar menos tokens) · ≈ ${((S.settings || {}).ctxTokensToday || 0).toLocaleString('es')} tokens de contexto enviados hoy</small></label><label class="sw" title="El Product Owner revisa las tareas nuevas: si no tienen dueño, o su dueño no existe, las manda al agente del puesto que corresponde"><input type="checkbox" id="arToggle" ${(S.settings || {}).autoRoute !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🎯 El PO asigna las tareas sin dueño</span><small class="mut">(a QA, desarrollo, documentación… según lo que dice la tarea)</small></label><label class="sw" title="Cuando Claude Code va a resumir la conversación (compactar), Agent Office le deja una nota corta de qué conservar"><input type="checkbox" id="chToggle" ${(S.settings || {}).compactHints !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧠 Guía al compactar</span><small class="mut">(una nota corta: decisiones, plan, tareas abiertas y reglas)</small></label><label class="sw" title="Cada mensaje tuyo en el chat de Claude crea una tarea en el tablero"><input type="checkbox" id="ctToggle" ${(S.settings || {}).chatTasks !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💬 Una tarea por cada mensaje del chat</span><small class="mut">(no cuenta «sigue», «gracias» ni comandos)</small></label><label class="sw" title="Cuando una tarea y todas sus subtareas terminan, salen solas de «Hecho»"><input type="checkbox" id="acToggle" ${(S.settings || {}).autoCleanDone !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧹 Limpiar «Hecho» solo</span><small class="mut">(sale cuando termina toda la cadena de la tarea)</small></label><label class="sw" title="Agent Office puede sugerirle a Claude que use dos agentes del mismo puesto a la vez"><input type="checkbox" id="pcToggle" ${pc ? 'checked' : ''}><span class="knob"></span><span class="swn">👥 Copias en paralelo</span><small class="mut">⚠ ${esc(cost)} Solo se le sugiere a Claude: Agent Office no lanza copias. Estado: ${pc ? 'activado' : 'apagado'}.</small></label></div>${parNotesHtml()}${ideaHtml}${decHtml}<div class="cols">${cols}</div>`;
+    $('#taskBoard').innerHTML = `${obsOnly() ? '<p class="warn small">Con ' + esc(obsName()) + ' Agent Office solo observa: las tareas quedan anotadas en el tablero y no se entregan. Las opciones de abajo sirven cuando conectas Claude Code.</p>' : ''}<div class="apbar"><label class="sw" title="Cuando Claude termine y haya tareas nuevas asignadas, seguirá trabajando solo con ellas"><input type="checkbox" id="apToggle" ${ap ? 'checked' : ''}><span class="knob"></span><span class="swn">🤖 Autopiloto</span><small class="mut">⚠ El autopiloto gasta más tokens. ${obsOnly() ? 'No funciona con ' + obsName() + '. Estado: ' + (ap ? 'activado' : 'apagado') + '.' : ap ? 'Estado: activado. Cuando Claude termina una respuesta, retoma solo las tareas nuevas. Si Claude está quieto, escríbele «sigue» una vez para arrancar.' : 'Estado: apagado. Las tareas llegan cuando escribes tu siguiente mensaje.'}</small></label><label class="sw" title="Manda menos texto a Claude: instrucciones más cortas, sin repetir lo que los agentes ya tienen en su archivo, y solo crea tarea con los mensajes que piden trabajo"><input type="checkbox" id="ecoToggle" ${(S.settings || {}).ecoMode !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💸 Modo ahorro</span><small class="mut">(instrucciones más cortas para gastar menos tokens) · ≈ ${((S.settings || {}).ctxTokensToday || 0).toLocaleString('es')} tokens de contexto enviados hoy</small></label><label class="sw" title="El Product Owner revisa las tareas nuevas: si no tienen dueño, o su dueño no existe, las manda al agente del puesto que corresponde"><input type="checkbox" id="arToggle" ${(S.settings || {}).autoRoute !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🎯 El PO asigna las tareas sin dueño</span><small class="mut">(a QA, desarrollo, documentación… según lo que dice la tarea)</small></label><label class="sw" title="Cuando Claude Code va a resumir la conversación (compactar), Agent Office le deja una nota corta de qué conservar"><input type="checkbox" id="chToggle" ${(S.settings || {}).compactHints !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧠 Guía al compactar</span><small class="mut">(una nota corta: decisiones, plan, tareas abiertas y reglas)</small></label><label class="sw" title="Cada mensaje tuyo en el chat de Claude crea una tarea en el tablero"><input type="checkbox" id="ctToggle" ${(S.settings || {}).chatTasks !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">💬 Una tarea por cada mensaje del chat</span><small class="mut">(no cuenta «sigue», «gracias» ni comandos)</small></label><label class="sw" title="Cuando una tarea y todas sus subtareas terminan, salen solas de «Hecho»"><input type="checkbox" id="acToggle" ${(S.settings || {}).autoCleanDone !== false ? 'checked' : ''}><span class="knob"></span><span class="swn">🧹 Limpiar «Hecho» solo</span><small class="mut">(sale cuando termina toda la cadena de la tarea)</small></label><label class="sw" title="Agent Office puede sugerirle a Claude que use dos agentes del mismo puesto a la vez"><input type="checkbox" id="pcToggle" ${pc ? 'checked' : ''}><span class="knob"></span><span class="swn">👥 Copias en paralelo</span><small class="mut">⚠ ${esc(cost)} Solo se le sugiere a Claude: Agent Office no lanza copias. Estado: ${pc ? 'activado' : 'apagado'}.</small></label></div>${parNotesHtml()}${ideaHtml}${decHtml}<div class="cols">${cols}</div>`;
     if (parFocus === 'board' && !$('#taskBoard [data-par-on]')) { parFocus = ''; $('#pcToggle').focus(); }
     else if (keepId && document.getElementById(keepId)) document.getElementById(keepId).focus();
   }
   $('#bFilter').onchange = (e) => { filterKey = e.target.value; renderTasks(true); };
+  $('#bFind').oninput = (e) => { findText = e.target.value; renderTasks(true); };
   $('#clearDone').onclick = () => api('POST', '/api/tasks/clear');
   const tb = $('#taskBoard');
   tb.addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
@@ -213,7 +230,7 @@
     if (!on) { api('PUT', '/api/settings', { autopilot: false }); return; }
     renderTasks(true); // vuelve a mostrar apagado hasta que confirmes
     openModal(`<h2>🤖 Activar el autopiloto</h2>
-      ${gmOnly() ? '<p class="warn">Con Gemini no funciona: solo sirve con Claude Code.</p>' : ''}
+      ${obsOnly() ? '<p class="warn">Con ' + esc(obsName()) + ' no funciona: solo sirve con Claude Code.</p>' : ''}
       <p>Cuando Claude termine una respuesta y haya <b>tareas nuevas asignadas</b> (por ti o por el Product Owner), <b>seguirá trabajando solo</b> con ellas, sin que tengas que escribir.</p>
       <ul><li>Solo lo hace <b>una vez por cada mensaje tuyo</b> (no entra en bucles).</li><li>Puede usar más de tu cupo de Claude, porque trabaja más tiempo.</li><li>Lo apagas cuando quieras desde este mismo interruptor.</li></ul>
       <div class="actions"><button id="apGo" class="primary">Activar</button><button id="okClose">Ahora no</button></div>`);
@@ -257,8 +274,8 @@
 
   function ideaSent(idea, hasPO) {
     openModal(`<h2>💡 Idea enviada al Product Owner</h2>
-      <p>«<b>${esc(idea.title)}</b>» quedó en el tablero. ${gmOnly() ? '<b>Gemini no la recibe.</b> Si conectas Claude Code, le llegará con tu siguiente mensaje.' : `Le llegará a Claude <b>cuando escribas tu siguiente mensaje</b> en Claude Code${S.settings && S.settings.autopilot ? ' (o al terminar su respuesta actual, porque el autopiloto está activado)' : ''}.`}</p>
-      <p class="mut small" ${gmOnly() ? 'hidden' : ''}>Después: el squad opina → el Product Owner arma el plan → las tareas aparecen en el tablero ya asignadas${hasPO ? '' : ' (no hay PO registrado: Claude hará ese papel)'}.</p>
+      <p>«<b>${esc(idea.title)}</b>» quedó en el tablero. ${obsOnly() ? '<b>' + esc(obsName()) + ' no la ' + obsV('recibe', 'reciben') + '.</b> Si conectas Claude Code, le llegará con tu siguiente mensaje.' : `Le llegará a Claude <b>cuando escribas tu siguiente mensaje</b> en Claude Code${S.settings && S.settings.autopilot ? ' (o al terminar su respuesta actual, porque el autopiloto está activado)' : ''}.`}</p>
+      <p class="mut small" ${obsOnly() ? 'hidden' : ''}>Después: el squad opina → el Product Owner arma el plan → las tareas aparecen en el tablero ya asignadas${hasPO ? '' : ' (no hay PO registrado: Claude hará ese papel)'}.</p>
       <div class="actions"><button id="cpIdea" class="primary">📋 Copiar el pedido para pegarlo ya en Claude</button><button id="okClose">Listo</button></div>`);
     $('#okClose').onclick = closeModal;
     $('#cpIdea').onclick = async (e) => { const r = await api('GET', `/api/ideas/${encodeURIComponent(idea.id)}/prompt`); copyBtn(e.target, r.prompt || ''); };
@@ -266,7 +283,7 @@
   function openIdea(id) {
     const i = (S.ideas || []).find((x) => x.id === id); if (!i) return;
     const tasks = (S.tasks || []).filter((t) => t.ideaId === i.id);
-    const ST = { new: gmOnly() ? '🟡 Sin enviar: Gemini no recibe ideas' : '🟡 Por enviar: llegará con tu próximo mensaje', analyzing: '🔵 El squad la está analizando', planned: '🟢 Plan listo', done: '✔ Cerrada' };
+    const ST = { new: obsOnly() ? '🟡 Sin enviar: ' + obsName() + ' no ' + obsV('recibe', 'reciben') + ' ideas' : '🟡 Por enviar: llegará con tu próximo mensaje', analyzing: '🔵 El squad la está analizando', planned: '🟢 Plan listo', done: '✔ Cerrada' };
     openModal(`<h2>💡 ${esc(i.title)}</h2>
       <p class="mut">${ST[i.status]}</p>${i.text ? `<p>${esc(i.text)}</p>` : ''}
       <h3>Opiniones del squad</h3>${i.opinions.length ? i.opinions.map((o) => `<div class="op"><b>${esc(o.name)}</b>: ${esc(o.text)}</div>`).join('') : '<p class="mut small">Todavía nadie opinó. Aparecen aquí cuando cada subagente termina su consulta.</p>'}

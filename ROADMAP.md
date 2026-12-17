@@ -325,6 +325,13 @@ Real: un Antigravity IDE 2.10.0 envió avisos con la conexión por consola. **No
 
 Límites conocidos: carpeta de reportes dentro de un proyecto deja fuera a los demás sin aviso; tras actualizar, los hallazgos antiguos pueden quedar solo en la copia `.bak`; el foco se pierde al pulsar «Entregar»; reportes viejos sueltos en carpetas compartidas.
 
+## 0.16.0: Copilot y etiqueta de IA — HECHO
+
+- GitHub Copilot (VS Code), experimental, solo observa, en «Tu IA» y por comando; el hook de Claude descarta lo que viene de Copilot sin enviar contenido.
+- Etiqueta `nombre(IA)` en lista, ficha, 2D/3D, dueño de tareas, reuniones; caja de búsqueda en el Tablero.
+
+Real: una captura con Copilot gratis de VS Code mostró cinco tipos de aviso y sus campos. **No** probado: el archivo de hooks que escribe Agent Office con un Copilot real, el 3D con etiquetas largas, VS Code ni Windows. Límite: Claude lanzado desde una terminal de Copilot que hereda `COPILOT_HOOK_DIR` se descarta.
+
 ## Pendiente
 
 - Probar con un Codex real.

@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { refreshScript } = require('../lib/antigravity');
+const copilotLib = require('../lib/copilot');
 const { refreshCommands, seedTeam } = require('./agent-files');
 const { sanitizeRegistry, saveRegistry } = require('./agents');
 const { DEFAULT_CONFIG, DEFAULT_LAYOUT, LEAD_ROLE, SEC_ROLE, UX_ROLE, normalizeConfig } = require('./config');
@@ -91,6 +92,7 @@ function loadState() {
   markUnknownDirs();
   refreshCommands();
   try { refreshScript(); } catch { /* enlace o sin permiso: se deja como está */ }
+  try { copilotLib.refreshScript(); } catch { /* idem */ }
   cleanContextBlocks();
 }
 

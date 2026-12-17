@@ -5,20 +5,20 @@
   const phrase = (txt) => `<div class="phrase"><code>${esc(txt)}</code><button data-copy="${esc(txt)}" title="Copiar">Copiar</button></div>`;
   const HELP = () => `
     <h2>🚀 Empezar en 5 pasos</h2>
-    <p class="mut">Agent Office te <b>muestra</b> qué hacen tus agentes de ${gmOnly() ? 'Gemini (experimental)' : 'Claude Code'}${gmOnly() ? '. Solo observa: no les manda trabajo.' : ' y te deja <b>repartirles trabajo</b>.'}</p>
+    <p class="mut">Agent Office te <b>muestra</b> qué hacen tus agentes de ${obsOnly() ? esc(obsName()) + ' (experimental)' : 'Claude Code'}${obsOnly() ? '. Solo observa: no les manda trabajo.' : ' y te deja <b>repartirles trabajo</b>.'}</p>
     <ol class="steps">
-      ${gmOnly() ? '<li><b>Conecta Gemini.</b> En <b>Ajustes → Tu IA</b>, pulsa <b>Conectar Gemini</b>.</li>' : '<li><b>Conecta Claude Code.</b> Acepta el aviso «Instalar hooks» una sola vez y abre una sesión nueva.</li>'}
+      ${obsOnly() ? '<li><b>Conecta ' + esc(obsName()) + '.</b> En <b>Ajustes → Tu IA</b>, pulsa el botón <b>Conectar</b> de cada una.</li>' : '<li><b>Conecta Claude Code.</b> Acepta el aviso «Instalar hooks» una sola vez y abre una sesión nueva.</li>'}
       <li><b>Elige cómo empezar.</b> «💻 Voy a programar» te da un equipo listo; «✨ Crear desde cero» te deja armarlo tú.</li>
-      ${gmOnly() ? '' : '<li><b>Instala los comandos.</b> Pulsa <b>⌨ Instalar comandos de chat</b> (en la pestaña Agentes). Si elegiste programar, ya se instalaron.</li>'}
-      ${gmOnly() ? '<li><b>Pide algo en Gemini</b> que use una herramienta. Los comandos como <code>/PO-Plan</code> son solo de Claude Code.</li>' : '<li><b>Pide algo en el chat de Claude.</b> Escribe <code>/PO-Plan</code> y lo que necesitas.</li>'}
+      ${obsOnly() ? '' : '<li><b>Instala los comandos.</b> Pulsa <b>⌨ Instalar comandos de chat</b> (en la pestaña Agentes). Si elegiste programar, ya se instalaron.</li>'}
+      ${obsOnly() ? '<li><b>Pide algo en ' + esc(obsName()) + '</b> que use una herramienta. Los comandos como <code>/PO-Plan</code> son solo de Claude Code.</li>' : '<li><b>Pide algo en el chat de Claude.</b> Escribe <code>/PO-Plan</code> y lo que necesitas.</li>'}
       <li><b>Míralo trabajar.</b> Haz clic en un agente, o revisa el <b>Tablero</b> y los <b>Reportes</b>.</li>
     </ol>
     <h3>💡 Sugerencias</h3>
     <ul>
       <li>¿Primera vez? Pulsa <b>▶ Demo</b> para ver cómo se ve la oficina.</li>
-      <li>Cuenta qué es tu proyecto en <b>Ajustes → 📝 Contexto del proyecto</b>; ${gmOnly() ? 'lo lee Claude Code, no Gemini' : 'Claude lo lee al iniciar sesión'}.</li>
+      <li>Cuenta qué es tu proyecto en <b>Ajustes → 📝 Contexto del proyecto</b>; ${obsOnly() ? 'lo lee Claude Code, no ' + esc(obsName()) : 'Claude lo lee al iniciar sesión'}.</li>
       <li>Solo las decisiones importantes te piden Aceptar, Devolver o Rechazar; lo demás termina solo en «Hecho».</li>
-      ${gmOnly() ? '<li>Agent Office <b>observa</b> a Gemini, no lo controla ni le manda tareas o contexto.</li>' : '<li>Agent Office <b>observa</b> a Claude, no lo controla: Claude responde cuando tú escribes (o con el 🤖 Autopiloto).</li>'}
+      ${obsOnly() ? '<li>Agent Office <b>observa</b> a ' + esc(obsName()) + ', no ' + obsV('lo controla ni le manda', 'las controla ni les manda') + ' tareas o contexto.</li>' : '<li>Agent Office <b>observa</b> a Claude, no lo controla: Claude responde cuando tú escribes (o con el 🤖 Autopiloto).</li>'}
     </ul>`;
   const BUTTONS = `
     <h2>🔘 Qué hace cada botón</h2>

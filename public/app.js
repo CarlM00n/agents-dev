@@ -17,9 +17,15 @@ const api = async (method, url, body) => {
 };
 // Nombre de la IA elegida para los textos («tu IA» si aún no hay ninguna)
 const iaWord = () => ({ codex: 'Codex', both: 'Claude Code o Codex', none: 'tu IA' })[(S.settings || {}).provider] || 'Claude Code';
-// ¿Usa Gemini (experimental, solo observa)? ¿Y SOLO Gemini? Entonces nada se entrega a ninguna IA.
+// ¿Usa Gemini o Copilot (experimentales, solo observan)? ¿Y SOLO ellas (sin Claude Code ni Codex)? Entonces nada se entrega a ninguna IA.
 const gmOn = () => !!(S.settings || {}).gemini;
-const gmOnly = () => gmOn() && S.settings.provider === 'none';
+const cplOn = () => !!(S.settings || {}).copilot;
+const obsList = () => [gmOn() && 'Gemini', cplOn() && 'Copilot'].filter(Boolean);
+const obsOnly = () => obsList().length > 0 && S.settings.provider === 'none';
+const obsName = () => obsList().join(' y ') || 'tu IA'; // «Gemini», «Copilot» o «Gemini y Copilot»
+const obsV = (uno, varios) => (obsList().length > 1 ? varios : uno); // «recibe» / «reciben»
+const obsOpenNote = () => (cplOn() ? '<br><small class="mut">Si acabas de conectar Copilot, cierra VS Code del todo y ábrelo otra vez.</small>' : '');
+const obsOpenText = () => (gmOn() && cplOn() ? 'Abre Gemini (Antigravity) o Copilot' : cplOn() ? 'Abre Copilot en VS Code' : 'Abre Gemini (Antigravity)');
 // Mensaje de error claro para la persona: «No se pudo X. Qué hacer: …» (el detalle del servidor, si es corto, va entre paréntesis)
 const failText = (what, r, fix) => {
   const d = r && r.error ? String(r.error).trim() : '';
@@ -72,14 +78,59 @@ function fit() {
   cam.y = H / 2 - (y0 + y1) / 2 * cam.z;
 }
 
-// ---- copias en paralelo: el servidor ya manda el nombre con « Clon»; aquí solo se conserva al recortar y se marca con ⧉
+// ---- etiqueta visible de la IA: «agent-office(copilot)». SOLO se usa al MOSTRAR: nunca cambia name, alias, claves, data-* ni lo que se guarda.
+// Solo los agentes principales con IA conocida la llevan; subagentes, registro, api y demo salen sin paréntesis (nunca vacío ni inventado).
+const IA_NAME = { claude: 'Claude', copilot: 'Copilot', codex: 'Codex', gemini: 'Gemini' };
+const IA_SRC = { 'claude-code': 'claude', claude: 'claude', copilot: 'copilot', codex: 'codex', antigravity: 'gemini', gemini: 'gemini' };
+const iaOf = (a) => (a && a.kind === 'main' && !a.placeholder ? IA_SRC[a.source] || '' : '');
 const CLONE_RE = / Clon( \d+)?$/;
 const baseName = (a, name) => (a.clone ? String(name).replace(CLONE_RE, '') : String(name));
+let iaNumFor = null, iaNumN = -1; // numeración «#2»: mismo nombre y misma IA (se recalcula si cambia la lista)
+function iaNum(a) {
+  if (!iaOf(a) || a.clone) return 0;
+  if (iaNumFor !== S.agents || iaNumN !== S.agents.length) {
+    iaNumFor = S.agents; iaNumN = S.agents.length;
+    const g = new Map(), out = new Map();
+    for (const x of S.agents) { if (!iaOf(x) || x.clone) continue; const k = iaOf(x) + '|' + String(x.alias || x.name).toLowerCase(); (g.get(k) || g.set(k, []).get(k)).push(x); }
+    for (const l of g.values()) if (l.length > 1) l.sort((p, q) => (p.createdAt || 0) - (q.createdAt || 0) || String(p.id).localeCompare(String(q.id))).forEach((x, i) => out.set(x.id, i + 1));
+    iaNum.map = out;
+  }
+  const n = iaNum.map && iaNum.map.get(a.id);
+  return n > 1 ? n : 0;
+}
+// partes: base (sin Clon), tag «(copilot)» + « #2», sufijo de copia
+function visParts(a, name) {
+  const n = String(name == null ? a.alias || a.name : name), ia = iaOf(a);
+  const sfx = a.clone ? (n.match(CLONE_RE) || [' Clon'])[0] : '';
+  const num = iaNum(a);
+  return { base: baseName(a, n), ia, sfx, tag: ia ? '(' + ia + ')' + (num ? ' #' + num : '') : '', spoken: ia ? IA_NAME[ia] + (num ? ' ' + num : '') : '' };
+}
+function visName(a, o = {}) { const v = visParts(a, o.name); return v.base + v.tag + (o.noClone ? '' : v.sfx); }
+// HTML: texto visible con paréntesis (no depende del color) + etiqueta accesible «agent-office, Copilot» + nombre completo en el tooltip
+function visHtml(a, o = {}) {
+  const v = visParts(a, o.name);
+  if (!v.ia) return esc(v.base + (o.noClone ? '' : v.sfx));
+  const full = v.base + v.tag + (o.noClone ? '' : v.sfx);
+  return `<span class="vn" role="img" aria-label="${esc(v.base + ', ' + v.spoken)}" title="${esc(full)}">${esc(v.base)}<span class="vn-ia">${esc(v.tag)}</span>${o.noClone ? '' : esc(v.sfx)}</span>`;
+}
+// Por clave (reuniones, dueños): el principal con esa clave, mejor el de Claude (el único al que se le pueden asignar tareas)
+function visByKey(key, kind) {
+  const k = String(key || '').toLowerCase();
+  const same = kind === 'sub' ? [] : S.agents.filter((x) => x.kind === 'main' && !x.clone && taskKey(x).toLowerCase() === k);
+  const a = same.find((x) => !watchOnly(x) && iaOf(x)) || same[0];
+  return a ? visHtml(a) : esc(key);
+}
+
+// ---- copias en paralelo: el servidor ya manda el nombre con « Clon»; aquí solo se conserva al recortar y se marca con ⧉
+// Al recortar (2D y 3D) se conserva el paréntesis de la IA y el sufijo de copia; solo se acorta el nombre
 function shortName(a, max = 18) {
-  const n = String(a.alias || a.name);
-  if (!a.clone) return n.slice(0, max);
-  const sfx = (n.match(CLONE_RE) || [' Clon'])[0];
-  return '⧉ ' + baseName(a, n).slice(0, Math.max(4, max - sfx.length)) + sfx;
+  const v = visParts(a);
+  if (!v.ia) {
+    if (!a.clone) return v.base.slice(0, max);
+    return '⧉ ' + v.base.slice(0, Math.max(4, max - v.sfx.length)) + v.sfx;
+  }
+  const room = max + 8 - v.tag.length - v.sfx.length;
+  return (a.clone ? '⧉ ' : '') + (v.base.length > room ? v.base.slice(0, Math.max(3, room - 1)) + '…' : v.base) + v.tag + v.sfx;
 }
 
 // ---- dibujo básico
@@ -93,9 +144,14 @@ function rrect(x, y, w, h, r) {
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-function pill(text, cx, cy, bg, fg, size) {
+// `avoid` (lista): si la etiqueta choca con otra ya puesta, baja un escalón para que no se solapen (solo mueve el dibujo)
+function pill(text, cx, cy, bg, fg, size, avoid) {
   ctx.font = `600 ${size}px system-ui, sans-serif`;
   const w = ctx.measureText(text).width + size * 0.9, h = size * 1.55;
+  if (avoid) {
+    for (let n = 0; n < 6 && avoid.some((r) => cx - w / 2 < r.x1 && cx + w / 2 > r.x0 && cy - h / 2 < r.y1 && cy + h / 2 > r.y0); n++) cy += h * 0.9;
+    avoid.push({ x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 });
+  }
   rrect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = bg; ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, cx, cy + 0.5);
 }
@@ -216,7 +272,7 @@ function bubbleFor(a) {
   }
 }
 
-let labels = [];
+let labels = [], namePills = [];
 function drawAgent(a, t) {
   const p = P(a._x, a._y), s = (a.kind === 'sub' ? 0.78 : 1) * cam.z;
   const col = a.status === 'offline' ? '#64748b' : teamColor(a.team);
@@ -234,7 +290,7 @@ function drawAgent(a, t) {
   ctx.fillStyle = '#1f2937'; ctx.fillRect(p.x - 3 * s, y - 29.5 * s, 1.6 * s, 1.6 * s); ctx.fillRect(p.x + 1.4 * s, y - 29.5 * s, 1.6 * s, 1.6 * s);
   // las etiquetas se dibujan al final de todo, para que ningún escritorio las tape
   labels.push(() => {
-    pill((roleOf(a) && roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + shortName(a), p.x, p.y + 11 * cam.z, 'rgba(10,14,25,.82)', '#e6ebf5', 10 * cam.z);
+    pill((roleOf(a) && roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + shortName(a), p.x, p.y + 11 * cam.z, 'rgba(10,14,25,.82)', '#e6ebf5', 10 * cam.z, namePills);
     const txt = bubbleFor(a);
     if (txt) { const [, c] = STATUS[a.status] || STATUS.idle; pill(txt, p.x, y - 46 * s, 'rgba(255,255,255,.95)', shade(c, 0.45), 10.5 * cam.z); }
   });
@@ -242,7 +298,7 @@ function drawAgent(a, t) {
 
 function render(t) {
   ctx.clearRect(0, 0, W, H);
-  labels = [];
+  labels = []; namePills = [];
   const rooms = [...S.layout.rooms].sort((p, q) => roomDepth(p) - roomDepth(q));
   for (const r of rooms) {
     drawRoom(r);
@@ -401,7 +457,7 @@ function renderDups() {
   for (const role of UNIQUE_ROLES) {
     const hs = holders(role); if (hs.length < 2) continue;
     const rl = (S.config.roles || []).find((r) => r.id === role);
-    out.push(`<div class="dup"><b>⚠ Hay ${hs.length} con el puesto «${esc(rl ? rl.name : role)}», y debería haber uno solo.</b><div class="mut small">Elige cuál se queda; los demás quedan sin puesto (no se borran, puedes quitarlos del registro).</div>${hs.map((a) => `<button data-keep="${esc(a.id)}" data-role="${esc(role)}">Dejar a «${esc(a.alias || a.name)}»</button>`).join('')}</div>`);
+    out.push(`<div class="dup"><b>⚠ Hay ${hs.length} con el puesto «${esc(rl ? rl.name : role)}», y debería haber uno solo.</b><div class="mut small">Elige cuál se queda; los demás quedan sin puesto (no se borran, puedes quitarlos del registro).</div>${hs.map((a) => `<button data-keep="${esc(a.id)}" data-role="${esc(role)}">Dejar a «${esc(visName(a))}»</button>`).join('')}</div>`);
   }
   box.innerHTML = out.join('');
 }
@@ -412,7 +468,7 @@ $('#dupBox').addEventListener('click', async (e) => {
 });
 let agentsKey = '';
 function renderAgents(force) {
-  const key = JSON.stringify([gmOnly(), S.agents.map((a) => [a.id, a.name, a.alias, a.status, a.tool, a.detail, a.team, a.kind, a.parentId, a.result, a.tools, a.role, a.placeholder, a.onBreak]), selAgent, S.config.teams, S.config.roles, (S.registry || []).map((r) => r.inClaude)]);
+  const key = JSON.stringify([obsOnly(), S.agents.map((a) => [a.id, a.name, a.alias, visName(a), a.status, a.tool, a.detail, a.team, a.kind, a.parentId, a.result, a.tools, a.role, a.placeholder, a.onBreak]), selAgent, S.config.teams, S.config.roles, (S.registry || []).map((r) => r.inClaude)]);
   if (!force && key === agentsKey) return;
   // si estás escribiendo en la ficha (nombre, etc.), no se redibuja la lista para no perder lo escrito ni el foco
   if (!force && document.activeElement && document.activeElement.closest && document.activeElement.closest('#agentList') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
@@ -423,7 +479,7 @@ function renderAgents(force) {
   detailLi.remove();
   if (!S.agents.length) {
     const ia = iaWord();
-    list.innerHTML = gmOnly() ? `<li class="empty"><b>Aún no hay agentes. Con Gemini (experimental, solo observa):</b><ol><li><b>Conéctalo</b> en Ajustes → Tu IA.</li><li><b>Abre Gemini (Antigravity)</b> en la carpeta de tu proyecto.</li><li><b>Pídele algo que use una herramienta</b> y mira aquí cómo trabaja.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>` : `<li class="empty"><b>Aún no hay agentes. Para empezar:</b><ol><li><b>Elige tu equipo.</b> Pulsa <b>＋ Agente o subagente</b>, o en Ajustes agrega el equipo base.</li><li><b>Abre ${ia}</b> en la carpeta de tu proyecto.</li><li><b>Escribe algo</b> en su chat y mira aquí cómo trabajan.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>`;
+    list.innerHTML = obsOnly() ? `<li class="empty"><b>Aún no hay agentes. Con ${esc(obsName())} (experimental, solo observa):</b><ol><li><b>Conéct${obsList().length > 1 ? 'alas' : 'alo'}</b> en Ajustes → Tu IA.</li><li><b>${obsOpenText()}</b> en la carpeta de tu proyecto.${obsOpenNote()}</li><li><b>Pide algo que use una herramienta</b> y mira aquí cómo trabaja.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>` : `<li class="empty"><b>Aún no hay agentes. Para empezar:</b><ol><li><b>Elige tu equipo.</b> Pulsa <b>＋ Agente o subagente</b>, o en Ajustes agrega el equipo base.</li><li><b>Abre ${ia}</b> en la carpeta de tu proyecto.</li><li><b>Escribe algo</b> en su chat y mira aquí cómo trabajan.</li></ol><button id="emptyDemo" class="primary">▶ Ver demo</button> <span class="mut small">Son agentes de mentira, solo para ver cómo se ve.</span></li>`;
     return;
   }
   // agrupados por sala (la sala de descanso al final); dentro, por puesto y con los subagentes bajo su agente
@@ -441,7 +497,7 @@ function renderAgents(force) {
       <small title="${esc(a.cwd || '')}">${a.tools} acciones · origen: ${esc(a.source)}${a.subagentType ? ' · tipo: ' + esc(a.subagentType) : ''}</small>
       ${a.result ? `<small>📝 ${esc(a.result)}</small>` : ''}` : '';
     return `<li class="agent ${sel ? 'sel' : ''}${a.clone ? ' clone' : ''}" data-id="${esc(a.id)}"><span class="dot" style="background:${color}"></span><div>
-      <b>${esc(a.alias || a.name)}${a.alias ? `<small class="real"> (${esc(a.name)})</small>` : ''}<span class="tag" style="background:${esc(safeHex(t.color))}">${esc(t.name)}</span>${a.kind === 'sub' ? '<span class="sub-badge">subagente</span>' : ''}${a.clone ? '<span class="clone-badge" title="Copia que trabaja en paralelo con el original">⧉ copia</span>' : ''}${a.source === 'codex' ? '<span class="cx-badge" title="Este agente viene de Codex (ChatGPT)" aria-label="Agente de Codex">Codex</span>' : ''}${a.placeholder ? '<span class="sub-badge reg">registrado</span>' : ''}</b>
+      <b>${visHtml(a)}${a.alias ? `<small class="real"> (${esc(a.name)})</small>` : ''}<span class="tag" style="background:${esc(safeHex(t.color))}">${esc(t.name)}</span>${a.kind === 'sub' ? '<span class="sub-badge">subagente</span>' : ''}${a.clone ? '<span class="clone-badge" title="Copia que trabaja en paralelo con el original">⧉ copia</span>' : ''}${a.source === 'codex' ? '<span class="cx-badge" title="Este agente viene de Codex (ChatGPT)" aria-label="Agente de Codex">Codex</span>' : ''}${a.source === 'copilot' ? '<span class="cx-badge cp-badge" title="Este agente viene de GitHub Copilot (experimental, solo se observa)" aria-label="Agente de Copilot">Copilot</span>' : ''}${a.placeholder ? '<span class="sub-badge reg">registrado</span>' : ''}</b>
       ${roleOf(a) ? `<small class="role">${esc((roleOf(a).emoji ? roleOf(a).emoji + ' ' : '') + roleOf(a).name)}</small>` : ''}
       <small>${a.onBreak ? '🎉 En la sala de descanso' : label}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}</small>
       ${a.task ? `<small>📌 ${esc(a.task)}</small>` : ''}${extra}</div></li>`;
@@ -462,8 +518,8 @@ function instNote(t, a) {
 const detailLi = document.createElement('li');
 detailLi.className = 'detail'; detailLi.hidden = true;
 const taskKey = (a) => (a.kind === 'sub' ? a.subagentType || a.name : a.name);
-// Antigravity y Codex solo se observan: Agent Office no puede entregarles pendientes
-const watchOnly = (a) => a.source === 'antigravity' || a.source === 'codex';
+// Antigravity, Codex y Copilot solo se observan: Agent Office no puede entregarles pendientes
+const watchOnly = (a) => a.source === 'antigravity' || a.source === 'codex' || a.source === 'copilot';
 const hhmmss = (t) => new Date(t).toLocaleTimeString('es', { hour12: false });
 const ago = (t) => { const d = Math.max(0, (Date.now() - t) / 1000); return d < 60 ? 'hace ' + Math.round(d) + ' s' : d < 3600 ? 'hace ' + Math.round(d / 60) + ' min' : d < 86400 ? 'hace ' + Math.round(d / 3600) + ' h' : new Date(t).toLocaleDateString('es'); };
 // Qué hizo cada agente, dicho en palabras (y con el detalle completo: ruta, comando…)
@@ -521,8 +577,8 @@ function renderDetail(force) {
   if (detailLi.previousElementSibling !== li) li.after(detailLi);
   detailLi.hidden = false;
   const k = taskKey(a);
-  const mine = (S.tasks || []).filter((t) => t.key === k);
-  const key = JSON.stringify([a.id, a.name, a.clone, a.status, a.tool, a.detail, a.task, a.result, a.regId, a.placeholder, mine, activity.id === a.id ? activity.events.length + ':' + (activity.events[0] || {}).t : '']);
+  const mine = watchOnly(a) ? [] : (S.tasks || []).filter((t) => t.key === k); // un agente que solo se observa no puede recibir pendientes: no se le muestran los de otro con la misma clave
+  const key = JSON.stringify([a.id, a.name, visName(a), a.clone, a.status, a.tool, a.detail, a.task, a.result, a.regId, a.placeholder, mine, activity.id === a.id ? activity.events.length + ':' + (activity.events[0] || {}).t : '']);
   if (!force && key === detailKey) { loadActivity(a); return; }
   detailKey = key;
   const draft = detailLi.querySelector('#newTask') ? detailLi.querySelector('#newTask').value : '';
@@ -539,14 +595,15 @@ function renderDetail(force) {
   const acts = activity.id === a.id ? activity.events : [];
   const [label] = STATUS[a.status] || STATUS.idle;
   detailLi.innerHTML = `
+    ${iaOf(a) ? `<div class="dwho"><b>${visHtml(a)}</b> <small class="mut">· chat de ${esc(IA_NAME[iaOf(a)])}${a.source === 'copilot' ? ' (experimental, solo se observa)' : ''}</small></div>` : ''}
     ${a.clone ? '<div class="clone-info">⧉ <b>Es una copia (Clon).</b> Trabaja en paralelo con el original y comparte sus pendientes.</div>' : ''}
-    <div class="dnow"><b>Ahora:</b> ${a.placeholder ? 'Registrado, sin sesión activa <small class="mut">(' + (gmOnly() ? 'Gemini no usa a este ayudante; Claude Code sí podrá si lo conectas' : 'aparecerá activo cuando Claude lo use') + ')</small>' : esc(label)}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}${a.task ? `<br><small>📌 ${esc(a.task)}</small>` : ''}${a.result ? `<br><small>📝 ${esc(a.result)}</small>` : ''}</div>
+    <div class="dnow"><b>Ahora:</b> ${a.placeholder ? 'Registrado, sin sesión activa <small class="mut">(' + (obsOnly() ? esc(obsName()) + ' no ' + obsV('usa', 'usan') + ' a este ayudante; Claude Code sí podrá si lo conectas' : 'aparecerá activo cuando Claude lo use') + ')</small>' : esc(label)}${a.tool ? ' · ' + esc(a.tool) : ''}${a.detail ? ' · ' + esc(a.detail) : ''}${a.task ? `<br><small>📌 ${esc(a.task)}</small>` : ''}${a.result ? `<br><small>📝 ${esc(a.result)}</small>` : ''}</div>
     <div class="dh"><b>Pendientes</b> <span class="mut">(${open} abiertos)</span></div>
-    <div class="tks">${rows || '<div class="mut">Sin pendientes todavía.</div>'}</div>
-    ${watchOnly(a) ? `<small class="mut">Agent Office solo observa a este agente de ${a.source === 'codex' ? 'Codex' : 'Antigravity'}: no puede entregarle pendientes.</small>` : `<form id="taskForm" class="row"><input id="newTask" placeholder="Nuevo pendiente para ${esc(a.alias || a.name)}…" maxlength="160" autocomplete="off"><button type="submit">Añadir</button></form>
-    <small class="mut">${gmOnly() ? 'Con Gemini Agent Office solo observa: el pendiente queda anotado y no se entrega solo.' : a.kind === 'sub' ? 'Un subagente no recibe tus mensajes: copia el prompt para pedírselo a Claude.' : 'Le llega cuando envíes tu siguiente mensaje en su sesión.'}</small>`}
-    <div class="dbar"><button id="actBig" title="Ver todo lo que ha hecho, en una tabla">🕘 Historial${acts.length ? ' (' + acts.length + ')' : ''}</button><button id="copyPrompt" title="Copia los pendientes abiertos para pegarlos en el chat de ${gmOnly() ? 'tu IA' : 'Claude Code'}">📋 Copiar como prompt</button></div>
-    <div class="dacts">${a.regId ? `${a.kind === 'sub' ? `<button data-reg="export" title="Crea el archivo para que ${gmOnly() ? 'Claude Code o Codex conozcan' : 'Claude Code conozca'} a este subagente">📁 Crear en mi IA</button><button data-reg="usage">📋 ${gmOnly() ? 'Frase para pedirlo' : 'Cómo pedírselo a Claude'}</button>` : ''}<button data-reg="profile" title="Edita lo que debe hacer, sus instrucciones y las frases para pedírselo">⚙ Editar perfil y actividades</button><button data-reg="del">🗑 Quitar del registro</button>` : (a.kind === 'main' || (a.subagentType && a.subagentType !== 'general-purpose') ? '<button data-reg="save" title="Lo guarda para que siga en la lista aunque no esté activo">⭐ Guardar en mi registro</button>' : '')}</div>`;
+    <div class="tks">${rows || '<div class="mut">' + (watchOnly(a) ? 'Sin pendientes: este agente solo se observa.' : 'Sin pendientes todavía.') + '</div>'}</div>
+    ${watchOnly(a) ? `<small class="mut">Agent Office solo observa a este agente de ${a.source === 'codex' ? 'Codex' : a.source === 'copilot' ? 'Copilot' : 'Antigravity'}: no puede entregarle pendientes.</small>` : `<form id="taskForm" class="row"><input id="newTask" placeholder="Nuevo pendiente para ${esc(a.alias || a.name)}…" maxlength="160" autocomplete="off"><button type="submit">Añadir</button></form>
+    <small class="mut">${obsOnly() ? 'Con ' + esc(obsName()) + ' Agent Office solo observa: el pendiente queda anotado y no se entrega solo.' : a.kind === 'sub' ? 'Un subagente no recibe tus mensajes: copia el prompt para pedírselo a Claude.' : 'Le llega cuando envíes tu siguiente mensaje en su sesión.'}</small>`}
+    <div class="dbar"><button id="actBig" title="Ver todo lo que ha hecho, en una tabla">🕘 Historial${acts.length ? ' (' + acts.length + ')' : ''}</button><button id="copyPrompt" title="Copia los pendientes abiertos para pegarlos en el chat de ${obsOnly() ? 'tu IA' : 'Claude Code'}">📋 Copiar como prompt</button></div>
+    <div class="dacts">${a.regId ? `${a.kind === 'sub' ? `<button data-reg="export" title="Crea el archivo para que ${obsOnly() ? 'Claude Code o Codex conozcan' : 'Claude Code conozca'} a este subagente">📁 Crear en mi IA</button><button data-reg="usage">📋 ${obsOnly() ? 'Frase para pedirlo' : 'Cómo pedírselo a Claude'}</button>` : ''}<button data-reg="profile" title="Edita lo que debe hacer, sus instrucciones y las frases para pedírselo">⚙ Editar perfil y actividades</button><button data-reg="del">🗑 Quitar del registro</button>` : (a.kind === 'main' || (a.subagentType && a.subagentType !== 'general-purpose') ? '<button data-reg="save" title="Lo guarda para que siga en la lista aunque no esté activo">⭐ Guardar en mi registro</button>' : '')}</div>`;
   const inp = detailLi.querySelector('#newTask'); if (inp) inp.value = draft;
   if (inp && keepFocus) { inp.focus(); inp.setSelectionRange(draft.length, draft.length); }
   loadActivity(a);
@@ -604,7 +661,7 @@ $('#agentList').addEventListener('change', (e) => {
     const nv = e.target.value, others = UNIQUE_ROLES.includes(nv) ? holders(nv, rid) : [];
     if (!others.length) { api('PATCH', '/api/agents/' + encodeURIComponent(rid), { role: nv }); return; }
     const rl = (S.config.roles || []).find((r) => r.id === nv), nm = rl ? rl.name : nv;
-    window.ExtraUI.openModal(`<h2>Ya hay un ${esc(nm)}</h2><p>Ese puesto debe tener una sola persona, y hoy lo tiene <b>${others.map((a) => esc(a.alias || a.name)).join(', ')}</b>.</p><div class="row"><button class="primary" id="roleSwap">Sí, que sea este y los demás queden sin puesto</button><button id="okClose">Cancelar</button></div>`);
+    window.ExtraUI.openModal(`<h2>Ya hay un ${esc(nm)}</h2><p>Ese puesto debe tener una sola persona, y hoy lo tiene <b>${others.map((a) => esc(visName(a))).join(', ')}</b>.</p><div class="row"><button class="primary" id="roleSwap">Sí, que sea este y los demás queden sin puesto</button><button id="okClose">Cancelar</button></div>`);
     $('#okClose').onclick = () => { window.ExtraUI.closeModal(); renderAgents(true); };
     $('#roleSwap').onclick = async () => { window.ExtraUI.closeModal(); for (const a of others) await api('PATCH', '/api/agents/' + encodeURIComponent(a.id), { role: '' }); await api('PATCH', '/api/agents/' + encodeURIComponent(rid), { role: nv }); };
   }

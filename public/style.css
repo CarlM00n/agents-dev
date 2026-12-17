@@ -347,7 +347,7 @@ img, canvas, table, pre, textarea, select, input { max-width: 100%; }
 .pv-opt input { margin-top: 3px; flex: none; }
 .pv-opt span { min-width: 0; overflow-wrap: anywhere; }
 .pv-opt small { display: block; color: var(--mut); margin-top: 2px; }
-.pv-opt:focus-within, #providerBox button:focus-visible, #geminiBox button:focus-visible, .pv-chk input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.pv-opt:focus-within, #providerBox button:focus-visible, #geminiBox button:focus-visible, #copilotBox button:focus-visible, .pv-chk input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .pv-tag { display: inline-block; font-size: 11px; border-radius: 99px; padding: 0 7px; border: 1px solid currentColor; white-space: normal; }
 .pv-tag.exp { color: #fcd34d; }
 .pv-panel { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #12192a; overflow-wrap: anywhere; }
@@ -396,3 +396,12 @@ img, canvas, table, pre, textarea, select, input { max-width: 100%; }
 .lost-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .lost-acts button { font-size: 12px; white-space: normal; }
 .par-note button:focus-visible, .lost-acts button:focus-visible, #parBox:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+/* Etiqueta visible de la IA «nombre(ia)»: texto real (no depende del color), parte en varias líneas si el nombre es largo */
+.vn { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.vn-ia { font-weight: 600; color: #93c5fd; margin-left: 1px; }
+.cp-badge { background: #1e1b4b; color: #c7d2fe; border-color: #818cf8; }
+.dwho { margin: 0 0 6px; overflow-wrap: anywhere; }
+.who { overflow-wrap: anywhere; max-width: 100%; display: inline-block; }
+#bFind { flex: 1 1 120px; min-width: 0; }
+#copilotBox { margin-top: 8px; }

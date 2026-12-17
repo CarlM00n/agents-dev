@@ -41,7 +41,7 @@ al terminar su respuesta). Más abajo está explicado paso a paso.
 ## 2. Instalar (2 minutos)
 
 1. Abre **VS Code** o **Antigravity**.
-2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.15.0.vsix`.
+2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.16.0.vsix`.
 3. Cuando pregunte, pulsa **Instalar** para añadir los *hooks* de Claude Code. Es lo que conecta a Claude con la
    oficina (modifica `~/.claude/settings.json`, con copia de seguridad, y no borra tus otros hooks).
 4. **Cierra y vuelve a abrir tus sesiones de Claude Code.** Ya aparecerán en la oficina.
@@ -615,6 +615,18 @@ El bloque de contexto de `CLAUDE.md`, la guía al compactar y los reportes de `i
 - Lo que versiones anteriores ya hayan mezclado en un reporte no se separa solo: revísalo a mano, sobre todo antes de publicar un repositorio.
 
 **Límites conocidos:** si eliges como carpeta de reportes una que está **dentro** de un proyecto, los reportes de los demás proyectos no se escriben y no hay aviso. Con una carpeta externa compartida, los reportes anteriores sin nombre de proyecto se quedan ahí sin actualizarse.
+
+## GitHub Copilot (EXPERIMENTAL, solo observa)
+
+Muestra en la oficina a los agentes de **Copilot en VS Code** (también funciona con el plan gratis, según lo probado con una captura real). **No lo controla**: no decide permisos, no le manda contexto y sus avisos no crean tareas, hallazgos ni planes. Se conecta en **Ajustes → Tu IA → GitHub Copilot** o con `node scripts/copilot.js conectar|quitar|estado`, y escribe `~/.copilot/hooks/agent-office.json` (con respaldo, sin tocar lo ajeno). **Cierra VS Code del todo (Cmd+Q)** para que cargue. Cada chat de Copilot es un agente aparte (`agent-office(copilot)`, `#2`…); los que llevan 30 min sin señal se retiran solos.
+
+- Si Copilot ejecuta también tus hooks de Claude, Agent Office los reconoce por la variable `COPILOT_HOOK_DIR` y **los descarta**, sin enviar tu contenido. Límite: si lanzas Claude desde una terminal de Copilot que hereda esa variable, sus avisos se descartan.
+- **No ve** el agente de Copilot en la nube de GitHub (no llega a tu equipo).
+- Los hooks de Copilot están en vista previa y el formato puede cambiar. No se ha probado el archivo que escribe Agent Office con un Copilot real; solo una captura temporal.
+
+## Con qué IA trabaja cada agente
+
+Cada agente se muestra con su IA entre paréntesis: `agent-office(claude)`, `(copilot)`, `(codex)`, `(gemini)`. Dos chats con el mismo nombre llevan `#2`. Es solo lo que se ve: los nombres internos, los reportes y el `CLAUDE.md` no cambian. Los agentes de la demo o sin origen no llevan paréntesis. En el Tablero hay una caja **Buscar: nombre o IA**.
 
 ## Antigravity (EXPERIMENTAL, solo observa)
 
