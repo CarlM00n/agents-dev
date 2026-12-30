@@ -35,7 +35,7 @@
     if (v === 'none' && wlAny()) { name = 'Ni Claude Code ni Codex'; help = 'Solo uso ' + wlObs() + ', o conectaré otra después.'; }
     const ids = v === 'both' ? ['claude', 'codex'] : v === 'none' ? [] : [v];
     const pl = wlPlan(ids);
-    const tag = v === 'codex' || v === 'both' ? '<span class="pv-tag exp">Experimental · sin probar con un Codex real</span>' : '';
+    const tag = v === 'codex' || v === 'both' ? `<span class="pv-tag exp">${esc(pvCodexTag())}</span>` : '';
     const status = ids.map((i) => `<div class="small">${ids.length > 1 ? esc(WL_NAME[i]) + ': ' : ''}${wlStateHtml(i)}</div>`).join('');
     const off = wlBusy ? 'aria-disabled="true"' : '';
     const conn = ids.length && wlPick === v ? `${pl.need.length ? `<button type="button" id="wlConnect" data-ia="${pl.need.length === 2 ? 'both' : pl.need[0]}" ${off}>${esc(pl.label)}</button>` : ''}${pl.retry ? `<button type="button" id="wlRetry" ${off}>${esc(pl.retryLabel)}</button>` : ''}` : '';

@@ -11,7 +11,7 @@ module.exports = async (T) => {
   const html = rd('index.html'), wl = rd('ui-welcome.js'), mod = rd('ui-modals.js'), app = rd('app.js'), css = rd('style.css'), extra = rd('ui-extra.js');
 
   // ---- 1) textos y estructura (sin navegador)
-  for (const t of ['Paso 1 de 2', 'Paso 2 de 2', '¿Qué IA usas?', 'Experimental · sin probar con un Codex real', 'Aún no tengo ninguna', 'No sé cuál uso', 'Crear mi equipo',
+  for (const t of ['Paso 1 de 2', 'Paso 2 de 2', '¿Qué IA usas?', 'pvCodexTag()', 'Aún no tengo ninguna', 'No sé cuál uso', 'Crear mi equipo',
     '8 ayudantes de IA que se reparten el trabajo (planear, programar, probar)', 'Puedes seguir y conectar tu IA después en Ajustes → Tu IA', '/api/provider/connect', "'/api/provider'", 'needsProvider', 'wlMaybe']) assert.ok(wl.includes(t), 'ui-welcome.js debe incluir: ' + t);
   assert.ok(!/'Reinicia ' \+ ia \+ '\. Reinicia/.test(wl) && /'Reinicia ' \+ ia \+ ' para que lo vea'/.test(wl) && wl.includes('escribe /hooks'), 'wlConnect: la frase de reinicio aparece una sola vez, con la nota de /hooks para Codex');
   assert.ok(!/maybeSetup/.test(mod + extra), 'el paso 2 ya no vive en ui-modals/ui-extra');

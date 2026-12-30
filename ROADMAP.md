@@ -339,6 +339,41 @@ Real: una captura con Copilot gratis de VS Code mostró cinco tipos de aviso y s
 
 Verificado con `npm test` y con QA y Ciberseguridad (Chrome sin pantalla, archivos de prueba). **No** probado con Claude Code, Codex, Gemini ni Copilot reales, ni en VS Code o Windows. Límite: Claude y Codex no detectan puerto cambiado ni script borrado.
 
+## 0.17.1: correcciones (sin publicar)
+
+- Corregido (QA y Ciberseguridad lo re-probaron): un archivo vacío ya no pisa el respaldo; se relee a los 150 ms y el enlace se revisa antes de escribir.
+- Corregido y re-probado por QA: con `ia-reports/README.md` vacío, el índice ya se escribe (antes avisaba «demasiadas copias»).
+- Corregido y re-probado por QA: `scripts/install-hooks.js` ya usa `installSafe`/`removeSafe` (no sigue enlaces fuera de la carpeta) y acepta `settings.json` vacío.
+- Corregido y re-probado por QA: las opciones desconocidas (como `--remove`) se rechazan sin instalar; `.claude` o `settings.json` como enlace roto no toca nada y lo avisa; `--print` falla con formatos inválidos; se acepta `settings.json` con BOM.
+- Abierto [baja]: `--port abc` o sin número instala con 4747 sin avisar, y `--port 99999` se acepta. Contingencia: revisar el puerto antes de instalar.
+- Abierto [baja]: `"hooks":[null]` dentro de una entrada da un error en inglés (no toca nada).
+- Abierto [baja]: `--uninstall` con `Stop:{}` dice «Hooks quitados» sin quitar nada.
+- Sin confirmar: un reporte de prueba en Windows con la extensión de OpenAI (Codex) no pudo conectar y pedía Claude. Causa no confirmada y no reproducida.
+- Nuevo: comandos de chat para Codex en 1 clic: skills `$po-plan`, `$tarea`, `$oficina` y `$revisar` en `~/.agents/skills` (`server/codex-commands.js`, prueba 50). `npm test` en verde; **sin probar con un Codex real**. `$po-plan` crea las tareas directamente, sin consultar al equipo ni pasar por la cadena de QA.
+- Comprobado en una Mac: Codex marca los hooks como «untrusted» hasta que se aprueban con `/hooks`; por eso el agente no aparecía. **Pendiente** confirmar que aparece tras aprobarlos.
+- Ciberseguridad re-probó `scripts/install-hooks.js` sin hallazgos medios o mayores. Notas bajas (vistas solo en el código): con `--project`, un enlace que queda dentro del repo se sigue; el `settings.json` del repo guarda la ruta absoluta del equipo (con el usuario); `safeWrite` crea el temporal sin `wx`; el añadido a `.gitignore` sigue enlaces.
+
+## 0.18.1 (sin publicar)
+
+- Con «Tu IA» en Codex, las sesiones de Claude ya no reciben pendientes (antes se los llevaban).
+- Ajustes solo dice que Codex «funciona en este equipo» después de recibir un mensaje real suyo.
+- Pendiente: las tareas de `$po-plan`/`$tarea` sin hooks no guardan carpeta de proyecto; sin PO, algunos textos nombran al PO o a Claude; INICIO-RAPIDO y partes del README no hablan de Codex.
+
+## 0.18.0 (sin publicar)
+
+- Codex usa el tablero como Claude (chat, pendientes, autopiloto, $po-plan, planes y hallazgos) y aviso si «Tu IA» no lo incluye. Sin probar con un Codex real; sin guía al compactar; copias en paralelo solo sugeridas.
+- `npm test` en verde, incluida la prueba 52, con eventos de Codex simulados.
+- QA definió los casos de primer uso, pero **no** los ejecutó.
+- Sin probar en Windows. **No** está confirmado todavía que la extensión de Codex ejecute los hooks.
+
+## 0.17.2 (sin publicar)
+
+- Skills de Codex: piden salir del sandbox para conectarse (dentro de él la conexión falla; comprobado en macOS) y muestran el error real. Sin probar en Windows.
+
+- Botón «Limpiar todo» el tablero, con confirmación y Deshacer.
+- Tareas «En curso» sin señales 10 minutos: la tarjeta pregunta «¿Ya terminó?» y vuelve a preguntar. No se cierra sola por esto.
+- Verificado con `npm test` y Chrome sin pantalla. No probado en VS Code real.
+
 ## Pendiente
 
 - Probar con un Codex real.

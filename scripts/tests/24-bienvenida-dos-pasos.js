@@ -101,9 +101,10 @@ module.exports = async (T) => {
         // idempotente: repetir el paso 2 y la elección no duplica ni deja respaldos
         await o.call('POST', '/api/setup', { mode: 'dev' }); await o.call('POST', '/api/provider', { provider: 'codex' });
         assert.strictEqual(tomls(tdir).length, 8); assert.ok(!(ls(tdir) || []).some((f) => /bak/.test(f)), 'sin .bak al repetir');
-        // comandos: aviso y 409, sin tocar ~/.claude
-        r = await o.call('GET', '/api/commands'); assert.strictEqual(r.body.available, false); assert.ok(/Claude Code/.test(r.body.notice));
-        r = await o.call('POST', '/api/commands/install'); assert.strictEqual(r.status, 409); assert.ok(/Claude Code/.test(r.body.error));
+        // comandos con Codex: skills en ~/.agents/skills, sin tocar ~/.claude
+        r = await o.call('GET', '/api/commands'); assert.ok(r.body.available && r.body.commands.every((c) => c.ia === 'codex'), 'comandos de Codex');
+        r = await o.call('POST', '/api/commands/install'); assert.strictEqual(r.status, 200, r.text); assert.deepStrictEqual(r.body.ias, ['codex']);
+        assert.ok(fs.existsSync(path.join(H, '.agents', 'skills', 'po-plan', 'SKILL.md')) && !fs.existsSync(path.join(H, '.claude', 'commands')));
         // conectar Codex: solo ~/.codex/hooks.json, nunca ~/.claude
         r = await o.call('POST', '/api/provider/connect', {}); assert.strictEqual(r.status, 200, r.text);
         assert.ok(r.body.results.codex.ok && !r.body.results.claude, JSON.stringify(Object.keys(r.body.results)));

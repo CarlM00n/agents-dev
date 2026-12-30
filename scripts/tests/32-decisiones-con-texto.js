@@ -102,16 +102,14 @@ module.exports = async (T) => {
     await decide(t.id, { action: 'return', note: 'sigue tú' });
     assert.strictEqual((await byTitle('Cosa sin dueño real')).key, 'jefa-po');
 
-    // ---- autopiloto lo entrega; Codex no recibe nada
+    // ---- autopiloto lo entrega (también a Codex: cada pendiente sale una sola vez, a la IA que llegue primero)
     await J('PUT', '/api/settings', { autopilot: true, provider: 'both' });
     await say('d1'); await hook('d1', { hook_event_name: 'Stop', last_assistant_message: 'ok' });
     t = await ask('d1', 'Nombre del botón', 'Guardar o Enviar');
     await decide(t.id, { action: 'accept', note: 'PALABRA-CLAVE' });
     const cx = await hook('d1', { hook_event_name: 'UserPromptSubmit', prompt: 'hola', agent_office_source: 'codex' });
-    const cxStop = await hook('d1', { hook_event_name: 'Stop', agent_office_source: 'codex' });
-    assert.ok(!/PALABRA-CLAVE/.test(JSON.stringify([cx.body, cxStop.body])), 'Codex no recibe nada');
     const stop = await hook('d1', { hook_event_name: 'Stop', last_assistant_message: 'listo' });
-    assert.ok(stop.body.hookOutput && stop.body.hookOutput.reason.includes('PALABRA-CLAVE'), JSON.stringify(stop.body));
+    assert.strictEqual([cx.body, stop.body].filter((x) => JSON.stringify(x).includes('PALABRA-CLAVE')).length, 1, 'se entrega una sola vez: ' + JSON.stringify([cx.body, stop.body]));
 
     // ---- el texto no se copia al CLAUDE.md del proyecto ni a ia-reports
     assert.strictEqual((await J('PUT', '/api/context', { what: 'app de prueba' })).status, 200);

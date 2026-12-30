@@ -12,7 +12,7 @@ const saveIdeas = () => { save('ideas.json', S.ideas); scheduleReportSync(); sch
 // /PO-Plan <texto>: lo que escribes después del comando (o el marcador que deja el atajo instalado)
 function parsePoPlan(prompt) {
   const raw = String(prompt || '');
-  let m = /^\s*\/po-plan\b[ \t]*([\s\S]*)$/i.exec(raw) || /AGENT-OFFICE-PO-PLAN:[ \t]*([\s\S]*?)(?:\n\s*\n(?:El usuario pide|Sigue las instrucciones)|$)/.exec(raw);
+  let m = /^\s*\/po-plan\b[ \t]*([\s\S]*)$/i.exec(raw) || /^\s*\[?\$po-plan\b(?:\]\([^)]*\))?[ \t]*([\s\S]*)$/i.exec(raw) || /AGENT-OFFICE-PO-PLAN:[ \t]*([\s\S]*?)(?:\n\s*\n(?:El usuario pide|Sigue las instrucciones)|$)/.exec(raw);
   return m ? m[1].trim() : null;
 }
 function createPlanIdea(text, dir) {

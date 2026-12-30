@@ -40,7 +40,7 @@
 
       <section id="tab-agents" role="tabpanel" aria-labelledby="tabbtn-agents">
         <div class="toolbar"><button id="btnAddAgent" class="primary" title="Registra un agente o subagente y asígnale tareas">＋ Agente o subagente</button> <button id="btnExportAll" title="Crea en tu IA el archivo de cada subagente registrado, para que los pueda usar por su nombre">📁 Crear todos en mi IA</button></div>
-        <div class="toolbar"><button id="btnCmds" title="Crea en tu Claude Code los atajos /PO-Plan, /tarea, /oficina y /revisar">⌨ Instalar comandos de chat</button> <span id="cmdMsg" class="mut small"></span></div>
+        <div class="toolbar"><button id="btnCmds" title="Crea en tu IA los atajos: /PO-Plan… en Claude Code, $po-plan… en Codex">⌨ Instalar comandos de chat</button> <span id="cmdMsg" class="mut small"></span></div>
         <div id="editor" hidden></div>
         <div id="parBox" role="region" aria-label="Avisos de copias en paralelo" aria-live="polite" tabindex="-1"></div>
         <div id="dupBox"></div><ul id="agentList"></ul>
@@ -52,6 +52,7 @@
           <select id="bFilter" title="Ver solo las tareas de un agente"></select>
           <input id="bFind" type="search" placeholder="Buscar: nombre o IA" aria-label="Buscar tareas por agente o por IA (por ejemplo: copilot)" autocomplete="off" maxlength="60">
           <button id="clearDone" title="Borra las tareas de la columna Hecho">Limpiar “Hecho”</button>
+          <button id="clearAll" title="Vacía el tablero completo (pide confirmación y se puede deshacer)">🧹 Limpiar todo</button>
         </div>
         <p class="mut small">Arrastra una tarjeta a otra columna para cambiar su estado.</p>
         <div id="taskBoard"></div>

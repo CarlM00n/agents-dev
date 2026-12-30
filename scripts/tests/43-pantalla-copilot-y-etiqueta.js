@@ -157,7 +157,7 @@ module.exports = async (T) => {
       await b.ev("document.querySelector('[data-tab=board]').click()");
       assert.ok(await b.until("!!document.querySelector('[data-asg]')"), 'tarjeta con «Asignar a…»');
       const opts = await b.ev("[...document.querySelector('[data-asg]').options].map(o=>o.textContent).join('|')");
-      assert.ok(opts.includes('agent-office(claude)') && opts.includes('otra-carpeta(claude)') && !opts.includes('(copilot)') && !opts.includes('(codex)'), '«Asignar a…» muestra la IA y no ofrece las que solo se observan: ' + opts);
+      assert.ok(opts.includes('agent-office(claude)') && opts.includes('otra-carpeta(claude)') && !opts.includes('(copilot)') && opts.includes('(codex)'), '«Asignar a…» muestra la IA; Codex recibe tareas, Copilot solo se observa: ' + opts);
       const val = await b.ev("[...document.querySelector('[data-asg]').options].find(o=>o.textContent.includes('otra-carpeta(claude)')).value");
       await b.ev(`(()=>{const s=document.querySelector('[data-asg]');s.value=${JSON.stringify(val)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       assert.ok(await b.until(`${text('#taskBoard')}.includes('otra-carpeta(claude)')`), 'el dueño sale con etiqueta');
