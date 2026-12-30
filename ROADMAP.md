@@ -353,9 +353,18 @@ Verificado con `npm test` y con QA y Ciberseguridad (Chrome sin pantalla, archiv
 - Comprobado en una Mac: Codex marca los hooks como «untrusted» hasta que se aprueban con `/hooks`; por eso el agente no aparecía. **Pendiente** confirmar que aparece tras aprobarlos.
 - Ciberseguridad re-probó `scripts/install-hooks.js` sin hallazgos medios o mayores. Notas bajas (vistas solo en el código): con `--project`, un enlace que queda dentro del repo se sigue; el `settings.json` del repo guarda la ruta absoluta del equipo (con el usuario); `safeWrite` crea el temporal sin `wx`; el añadido a `.gitignore` sigue enlaces.
 
+## 0.18.1 (sin publicar)
+
+- Con «Tu IA» en Codex, las sesiones de Claude ya no reciben pendientes (antes se los llevaban).
+- Ajustes solo dice que Codex «funciona en este equipo» después de recibir un mensaje real suyo.
+- Pendiente: las tareas de `$po-plan`/`$tarea` sin hooks no guardan carpeta de proyecto; sin PO, algunos textos nombran al PO o a Claude; INICIO-RAPIDO y partes del README no hablan de Codex.
+
 ## 0.18.0 (sin publicar)
 
 - Codex usa el tablero como Claude (chat, pendientes, autopiloto, $po-plan, planes y hallazgos) y aviso si «Tu IA» no lo incluye. Sin probar con un Codex real; sin guía al compactar; copias en paralelo solo sugeridas.
+- `npm test` en verde, incluida la prueba 52, con eventos de Codex simulados.
+- QA definió los casos de primer uso, pero **no** los ejecutó.
+- Sin probar en Windows. **No** está confirmado todavía que la extensión de Codex ejecute los hooks.
 
 ## 0.17.2 (sin publicar)
 

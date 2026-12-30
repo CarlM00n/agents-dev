@@ -60,7 +60,11 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     return '';
   }
   if (cx) S.codexIgnoredAt = 0;
+  // Un mensaje de verdad desde Codex: queda anotado para que Ajustes diga «funciona» solo cuando se comprobó en este equipo
+  if (cx && ev === 'UserPromptSubmit') { S.settings.codexSeenAt = Date.now(); save('settings.json', S.settings); }
   const mainId = (cx ? 'cx:' : 'cc:') + sid;
+  // Con «Tu IA» en Codex, una sesión de Claude se ve en la oficina pero NO recibe pendientes (son para Codex)
+  const receives = cx || S.settings.provider !== 'codex';
   const main = upsertAgent(mainId, { name: path.basename(cwd) || (cx ? 'codex' : 'claude'), cwd, kind: 'main', source: cx ? 'codex' : 'claude-code', sid });
   if (cwd && S.settings.reportsCwd !== cwd && ev === 'UserPromptSubmit' && isDir(cwd)) { S.settings.reportsCwd = cwd; save('settings.json', S.settings); }
   if (main.status === 'offline') main.status = 'idle';
@@ -103,7 +107,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
       const chatTask = chatTaskFor(main, p.prompt, poPlanText);
       if (chatTask && poPlanText && poPlanText !== null) { const ri = S.ideas.find((i) => i.viaCommand && i.text === String(poPlanText).slice(0, 2000) && (i.dir || '') === projDir(cwd)); if (ri && !ri.chatTaskId) { ri.chatTaskId = chatTask.id; saveIdeas(); } }
       scheduleBroadcast();
-      { const pc = pendingContextFor(main); return reuseNote ? reuseNote + (pc ? '\n' + pc : '') : pc; }
+      { const pc = receives ? pendingContextFor(main) : ''; return reuseNote ? reuseNote + (pc ? '\n' + pc : '') : pc; }
     }
 
     case 'PreToolUse':
@@ -191,7 +195,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
         else { main.bg = false; finishTasks(sessionMatch(main), p.last_assistant_message); } }
       // Autopiloto (opcional): si quedan pendientes recién asignados, Claude retoma el trabajo en vez de detenerse.
       // Máximo una vez por mensaje tuyo, y nunca si Claude ya venía continuando por un hook.
-      if (S.settings.autopilot && !p.stop_hook_active && !main.autoRounds) {
+      if (receives && S.settings.autopilot && !p.stop_hook_active && !main.autoRounds) {
         const ctx = pendingContextFor(main, { auto: true });
         if (ctx) {
           main.autoRounds = 1; main.status = 'working';

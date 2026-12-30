@@ -40,7 +40,8 @@ function codexStatus() {
     detected: { found: d.found, dirExists: d.dirExists, onPath: !!d.onPath, dir: d.dir },
     hooks: h,
     agents: { dir: codex.agentsDir(), exported: our, total: agentSpecs().length },
-    eventsSeen: seen.length > 0, // ¿ya llegó algún evento real de Codex?
+    eventsSeen: seen.length > 0 || !!S.settings.codexSeenAt, // ¿ya llegó algún aviso de Codex? (se recuerda)
+    lastMessageAt: S.settings.codexSeenAt || 0,
     notes: [
       'Experimental: no se ha probado con un Codex real.',
       'Agent Office no controla a Codex: por hooks le entrega pendientes al escribirle y, con el autopiloto, al terminar. No admite la guía al compactar.',

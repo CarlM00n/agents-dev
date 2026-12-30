@@ -6,7 +6,7 @@ module.exports = async (T) => {
   const pub = path.join(T.scriptsDir, '..', 'public');
   const rd = (f) => fs.readFileSync(path.join(pub, f), 'utf8');
   const pv = rd('ui-provider.js'), html = rd('index.html'), css = rd('style.css'), app = rd('app.js');
-  for (const t of ['Experimental', 'sin probar con un Codex real', 'Claude Code', 'Codex (ChatGPT)', 'Las dos', 'Conectar Codex', 'Quitar de Codex',
+  for (const t of ['Experimental', 'aún no llegó ningún mensaje de Codex', 'Claude Code', 'Codex (ChatGPT)', 'Las dos', 'Conectar Codex', 'Quitar de Codex',
     'Crear también mis agentes en Codex', 'No es un enlace de cuenta', 'solo observa', '/hooks', 'reinicia Codex', 'No encontré Codex en este equipo'])
     assert.ok(pv.includes(t), 'falta el texto: ' + t);
   for (const v of ["'claude'", "'codex'", "'both'"]) assert.ok(pv.includes(v), 'falta la opción ' + v);
