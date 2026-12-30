@@ -353,6 +353,14 @@ Verificado con `npm test` y con QA y Ciberseguridad (Chrome sin pantalla, archiv
 - Comprobado en una Mac: Codex marca los hooks como «untrusted» hasta que se aprueban con `/hooks`; por eso el agente no aparecía. **Pendiente** confirmar que aparece tras aprobarlos.
 - Ciberseguridad re-probó `scripts/install-hooks.js` sin hallazgos medios o mayores. Notas bajas (vistas solo en el código): con `--project`, un enlace que queda dentro del repo se sigue; el `settings.json` del repo guarda la ruta absoluta del equipo (con el usuario); `safeWrite` crea el temporal sin `wx`; el añadido a `.gitignore` sigue enlaces.
 
+## 0.17.2 (sin publicar)
+
+- Skills de Codex: piden salir del sandbox para conectarse (dentro de él la conexión falla; comprobado en macOS) y muestran el error real. Sin probar en Windows.
+
+- Botón «Limpiar todo» el tablero, con confirmación y Deshacer.
+- Tareas «En curso» sin señales 10 minutos: la tarjeta pregunta «¿Ya terminó?» y vuelve a preguntar. No se cierra sola por esto.
+- Verificado con `npm test` y Chrome sin pantalla. No probado en VS Code real.
+
 ## Pendiente
 
 - Probar con un Codex real.

@@ -62,6 +62,8 @@ Product Owner (General) · Developer en Jefe, dev-fixer y Diseñador UX/UI (Auto
 
 · 0.17.1 correcciones del instalador de hooks y reportes; comandos de chat también para Codex como skills (`server/codex-commands.js`, `~/.agents/skills`, `$po-plan` crea las tareas él mismo porque Codex solo se observa). Codex no ejecuta hooks «untrusted»: hay que aprobarlos con `/hooks`.
 
+· 0.17.2 «Limpiar todo» el tablero con Deshacer (`/api/tasks/clear {scope:'all'}`, `/restore`), pregunta «¿Ya terminó?» tras 10 min sin señales (`server/stale.js`, `OFFICE_ASK_MS`); las skills de Codex piden salir del sandbox (bloquea 127.0.0.1).
+
 ## Pendiente / ideas
 - (hecho en 0.9.7) Los archivos del equipo base se crean solos al sembrar el equipo.
 - (hecho en 0.9.7) Si el subagente elegido no existe en Claude Code, se sugiere delegar a otro del mismo puesto que sí exista; si no hay, Claude asume el puesto.

@@ -9,7 +9,7 @@ const { NEXT, send } = require('../http-util');
 const { unbind } = require('../parallel');
 const { fits, projDir } = require('../project');
 const { webSrc } = require('../security');
-const { S } = require('../state');
+const { load, S, save } = require('../state');
 const { pruneTasks, routeTasks, saveTasks } = require('../tasks');
 const { nid } = require('../utils');
 
@@ -36,7 +36,7 @@ module.exports = function (req, res, url, m, p, body) {
     if (r.code === 200) scheduleBroadcast();
     return send(res, r.code, r.body);
   }
-  if ((mm = p.match(/^\/api\/tasks\/(.+)$/)) && p !== '/api/tasks/clear') {
+  if ((mm = p.match(/^\/api\/tasks\/(.+)$/)) && p !== '/api/tasks/clear' && p !== '/api/tasks/restore') {
     const id = decodeURIComponent(mm[1]);
     const t = S.tasks.find((x) => x.id === id);
     if (!t) return send(res, 404, { error: 'pendiente no encontrado' });
@@ -62,6 +62,7 @@ module.exports = function (req, res, url, m, p, body) {
         if (to && t.dir && !fits(t, to)) delete t.dir;
         unbind(t);
       }
+      if (body.status !== undefined || body.alive === true) delete t.ask; // la persona ya contestó
       t.updatedAt = Date.now();
       if (t.status === 'done') onTaskDone(t);
       saveTasks(); scheduleBroadcast();
@@ -69,6 +70,20 @@ module.exports = function (req, res, url, m, p, body) {
     }
     if (m === 'DELETE') { S.tasks = S.tasks.filter((x) => x.id !== id); saveTasks(); scheduleBroadcast(); return send(res, 200, { ok: true }); }
   }
-  if (m === 'POST' && p === '/api/tasks/clear') { S.tasks = S.tasks.filter((t) => t.status !== 'done'); saveTasks(); scheduleBroadcast(); return send(res, 200, { ok: true }); }
+  // Sin «scope» quita solo «Hecho» (como siempre). «all» vacía el tablero (tareas e historial) y guarda una copia para deshacer.
+  if (m === 'POST' && p === '/api/tasks/clear') {
+    if (body.scope !== 'all') { S.tasks = S.tasks.filter((t) => t.status !== 'done'); saveTasks(); scheduleBroadcast(); return send(res, 200, { ok: true }); }
+    const removed = S.tasks.length + S.cards.length;
+    if (removed) { S.boardTrash = { tasks: S.tasks, cards: S.cards }; save('tablero-respaldo.json', S.boardTrash); S.tasks = []; S.cards = []; saveTasks(); save('cards.json', S.cards); scheduleBroadcast(); }
+    return send(res, 200, { ok: true, removed });
+  }
+  if (m === 'POST' && p === '/api/tasks/restore') {
+    const bak = S.boardTrash || load('tablero-respaldo.json', null);
+    if (!bak) return send(res, 404, { error: 'No hay nada que recuperar.' });
+    const back = (now, old) => [...now, ...(old || []).filter((x) => !now.some((y) => y.id === x.id))]; // no duplica
+    const before = S.tasks.length + S.cards.length;
+    S.tasks = back(S.tasks, bak.tasks); S.cards = back(S.cards, bak.cards); saveTasks(); save('cards.json', S.cards); scheduleBroadcast();
+    return send(res, 200, { ok: true, restored: S.tasks.length + S.cards.length - before });
+  }
   return NEXT;
 };

@@ -28,6 +28,8 @@
       <tr><td><b>🧹 Limpiar</b></td><td>Quita los agentes de la vista (no borra tu equipo).</td></tr>
       <tr><td><b>＋ Agente o subagente</b></td><td>Crea un agente nuevo con su nombre y puesto.</td></tr>
       <tr><td><b>⌨ Instalar comandos de chat</b></td><td>Crea los atajos en tu IA con un clic: /PO-Plan… en Claude Code y $po-plan… en Codex.</td></tr>
+      <tr><td><b>🧹 Limpiar todo</b> (Tablero)</td><td>Vacía el tablero. Pide confirmación y se puede deshacer.</td></tr>
+      <tr><td><b>❓ ¿Ya terminó?</b> (tarjeta)</td><td>Sale tras 10 minutos sin señales. Tú decides si está hecha.</td></tr>
       <tr><td><b>＋ Nueva tarea</b> (Tablero)</td><td>Crea una tarea y elige quién la hace.</td></tr>
       <tr><td><b>🎯 Centrar / 🧊 Ver en 3D</b></td><td>Mueve la cámara o cambia entre 3D y 2D.</td></tr>
       <tr><td><b>✏️ Editar oficina</b></td><td>Mueve las salas de lugar.</td></tr>

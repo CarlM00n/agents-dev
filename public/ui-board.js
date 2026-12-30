@@ -57,6 +57,9 @@
   const cloneOf = (t) => (t.status === 'doing' && !t.lost && t.inst ? (S.agents || []).find((a) => a.id === t.inst && a.clone) : null);
   const lostHtml = (t) => (t.lost && t.status === 'doing' ? `<div class="lost-box"><div>${esc(t.summary || 'No llegó el aviso de que terminara. Revísala.')}</div><div class="lost-acts"><button type="button" data-lost="done" data-id="${esc(t.id)}" aria-label="Ya está hecha: ${esc(t.title)}">✔ Ya está hecha</button><button type="button" data-lost="todo" data-id="${esc(t.id)}" aria-label="Volver a Por hacer: ${esc(t.title)}">↩ A «Por hacer»</button></div></div>` : '');
 
+  // Revisión de confirmación: sin señales hace rato. Agent Office no puede preguntarle a la IA, así que pregunta a la persona.
+  const askHtml = (t) => (t.ask && !t.lost && t.status === 'doing' ? `<div class="lost-box"><div>❓ ¿Ya terminó? Hace rato que no llegan señales.</div><div class="lost-acts"><button type="button" data-lost="done" data-id="${esc(t.id)}" aria-label="Sí, terminó: ${esc(t.title)}">✔ Sí, terminó</button><button type="button" data-alive="${esc(t.id)}" aria-label="Sigue en curso: ${esc(t.title)}">⏳ Sigue en curso</button><button type="button" data-lost="todo" data-id="${esc(t.id)}" aria-label="Volver a Por hacer: ${esc(t.title)}">↩ A «Por hacer»</button></div></div>` : '');
+
   let boardSig = '', filterKey = '*', findText = '';
   // El filtro y la búsqueda comparan por CLAVE y también aceptan el texto visible («copilot», «agent-office(copilot)»)
   const visOwners = (key) => S.agents.filter((a) => a.kind === 'main' && !a.clone && key && lc(taskKey(a)) === lc(key));
@@ -116,7 +119,7 @@
         <div class="card task ${t.key ? '' : 'loose'} ${t.status === 'review' ? 'review' : ''}${cl ? ' clone' : ''}${lost ? ' lost' : ''}" draggable="true" data-id="${esc(t.id)}">
           <div class="ttl">${esc(t.title)}</div>${subInfo(t)}
           <div class="meta">${chip(whoOf(t.key))}${cl ? `<span class="badge clone-badge">⧉ La hace ${esc(cl.alias || cl.name)}</span>` : ''}${lost ? `<span class="badge lost-badge">⚠ ${t.unsure ? 'Revísala' : 'Sin aviso de fin'}</span>` : ''}${t.source === 'chat' ? '<span class="badge" title="Nació de un mensaje tuyo en el chat de Claude">💬 Chat</span>' : ''}${t.source === 'po' ? '<span class="badge po" title="Creada por el Product Owner">🎯 PO</span>' : t.source === 'claude' ? '<span class="badge" title="De la lista de tareas de Claude">🤖</span>' : ''}${t.followUp === 'continue' ? '<span class="badge" title="Sigue a una decisión que aceptaste">▶ Continúa</span>' : ''}${KIND_BADGE[t.kind] ? `<span class="badge" title="${KIND_BADGE[t.kind][1]}">${KIND_BADGE[t.kind][0]}</span>` : t.fix ? '<span class="badge" title="Corrección de un hallazgo de QA">🛠</span>' : ''}${t.needsDecision && t.status !== 'done' ? '<span class="badge dec" title="Al terminar, te pedirá tu decisión">🙋</span>' : ''}${t.routeNote ? `<span class="badge po" title="${esc(t.routeNote)}">🎯 Asignada por el PO</span>` : ''}${t.returnMode && t.status !== 'done' ? `<span class="badge" title="La devolviste: ${t.returnMode === 'redo' ? 'rehacer desde cero' : 'revisar y corregir'}">↩ Devuelta</span>` : ''}${t.outcome === 'rejected' ? '<span class="badge rej">✖ Rechazada</span>' : t.outcome === 'accepted' ? '<span class="badge acc">✔ Aceptada</span>' : ''}${sendState(t)}</div>
-          ${lostHtml(t)}
+          ${lostHtml(t)}${askHtml(t)}
           ${t.status === 'done' && t.summary && !t.summary.startsWith(LOST_START) ? `<div class="sum">📝 ${esc(t.summary)}</div>${t.actions ? `<div class="acts">🛠 ${esc(t.actions)}</div>` : ''}` : t.note && !t.reply ? `<div class="note">↩ Ajuste pedido: ${esc(t.note)}</div>` : ''}${replyHtml(t)}
           ${t.status !== 'done' && t.source !== 'claude' ? `<div class="asg"><select data-asg="${esc(t.id)}" title="Asignar a…"><option value="">${t.key ? 'Quitar asignación' : '➜ Asignar a…'}</option>${agentOptions(t.key)}</select>${t.key ? '' : `<button data-toidea="${esc(t.id)}" title="Que el Product Owner la analice con el squad y la reparta">💡 Al PO</button>`}</div>` : ''}
           <button class="x" data-tdel="${esc(t.id)}" title="Borrar" aria-label="Borrar">×</button>
@@ -131,6 +134,17 @@
   $('#bFilter').onchange = (e) => { filterKey = e.target.value; renderTasks(true); };
   $('#bFind').oninput = (e) => { findText = e.target.value; renderTasks(true); };
   $('#clearDone').onclick = () => api('POST', '/api/tasks/clear');
+  $('#clearAll').onclick = () => {
+    openModal(`<h2>🧹 Limpiar todo el tablero</h2><p>Se quitan <b>todas</b> las tareas (por hacer, en curso y hechas) y el historial de tarjetas. Las ideas y los reportes no se tocan. Se guarda una copia para poder deshacerlo.</p><p class="msg" id="caMsg" role="alert"></p><div class="actions"><button type="button" class="primary" id="caGo">Sí, limpiar todo</button><button type="button" id="okClose">Cancelar</button></div>`, 'clearall');
+    $('#okClose').onclick = closeModal;
+    $('#caGo').onclick = async () => {
+      const r = await api('POST', '/api/tasks/clear', { scope: 'all' });
+      if (!r.ok) { $('#caMsg').textContent = failText('limpiar el tablero', r, 'comprueba que Agent Office siga encendido y vuelve a intentarlo.'); return; }
+      openModal(`<h2>✅ Tablero limpio</h2><p>${r.removed ? 'Se quitaron ' + r.removed + ' elementos.' : 'Ya estaba vacío.'}</p><p class="msg" id="caMsg" role="alert"></p><div class="actions">${r.removed ? '<button type="button" id="caUndo">↩ Deshacer</button>' : ''}<button type="button" class="primary" id="okClose">Cerrar</button></div>`, 'clearall');
+      $('#okClose').onclick = closeModal;
+      if (r.removed) $('#caUndo').onclick = async () => { const u = await api('POST', '/api/tasks/restore'); if (u.ok) closeModal(); else $('#caMsg').textContent = u.error || 'No pude recuperarlo.'; };
+    };
+  };
   const tb = $('#taskBoard');
   tb.addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
   tb.addEventListener('dragover', (e) => { const c = e.target.closest('.col'); if (c) { e.preventDefault(); c.classList.add('over'); } });
@@ -154,7 +168,8 @@
   });
   tb.addEventListener('click', (e) => {
     const t = e.target;
-    if (t.dataset && t.dataset.lost) { api('PATCH', '/api/tasks/' + encodeURIComponent(t.dataset.id), { status: t.dataset.lost }).then((r) => { if (r.ok) $('#btnNewTask').focus(); }); }
+    if (t.dataset && t.dataset.alive) api('PATCH', '/api/tasks/' + encodeURIComponent(t.dataset.alive), { alive: true });
+    else if (t.dataset && t.dataset.lost) { api('PATCH', '/api/tasks/' + encodeURIComponent(t.dataset.id), { status: t.dataset.lost }).then((r) => { if (r.ok) $('#btnNewTask').focus(); }); }
     else if (t.dataset && t.dataset.dec) openDecision(t.dataset.id, t.dataset.dec);
     else if (t.dataset && t.dataset.tdel) api('DELETE', '/api/tasks/' + encodeURIComponent(t.dataset.tdel));
     else if (t.dataset && t.dataset.toidea) toIdea(t.dataset.toidea);

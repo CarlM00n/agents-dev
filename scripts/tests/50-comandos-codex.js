@@ -28,6 +28,7 @@ module.exports = async (T) => {
     }
     const po = fs.readFileSync(skill('po-plan'), 'utf8');
     assert.ok(po.includes(b + '/api/tasks') && po.includes('.agent-office/token.hdr"') && /SOLO planificas/.test(po), 'po-plan crea tareas con el token');
+    for (const n of ['po-plan', 'tarea', 'oficina', 'revisar']) assert.ok(/fuera del sandbox/.test(fs.readFileSync(skill(n), 'utf8')), 'avisa del sandbox: ' + n);
     assert.ok(!fs.existsSync(path.join(H, '.claude', 'commands')), 'con Codex no toca los comandos de Claude');
     assert.ok((await K('GET', '/api/commands')).commands.every((c) => c.ia === 'codex' && c.installed));
     // con «las dos» quedan ambos

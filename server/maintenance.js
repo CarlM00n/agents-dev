@@ -9,6 +9,7 @@ const { finishTasks } = require('./flow');
 const { saveIdeas } = require('./ideas');
 const par = require('./parallel');
 const { syncReportFiles } = require('./reports');
+const { checkStale } = require('./stale');
 const { S, save } = require('./state');
 const { saveTasks } = require('./tasks');
 
@@ -78,6 +79,7 @@ function cleanup() {
     changed = true;
   }
   cleanIdeas(now) && (changed = true);
+  if (checkStale(now)) changed = true;
   if (changed) scheduleBroadcast();
 }
 
