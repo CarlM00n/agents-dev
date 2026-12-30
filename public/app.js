@@ -519,7 +519,7 @@ const detailLi = document.createElement('li');
 detailLi.className = 'detail'; detailLi.hidden = true;
 const taskKey = (a) => (a.kind === 'sub' ? a.subagentType || a.name : a.name);
 // Antigravity, Codex y Copilot solo se observan: Agent Office no puede entregarles pendientes
-const watchOnly = (a) => a.source === 'antigravity' || a.source === 'codex' || a.source === 'copilot';
+const watchOnly = (a) => a.source === 'antigravity' || a.source === 'copilot'; // Codex recibe pendientes como Claude
 const hhmmss = (t) => new Date(t).toLocaleTimeString('es', { hour12: false });
 const ago = (t) => { const d = Math.max(0, (Date.now() - t) / 1000); return d < 60 ? 'hace ' + Math.round(d) + ' s' : d < 3600 ? 'hace ' + Math.round(d / 60) + ' min' : d < 86400 ? 'hace ' + Math.round(d / 3600) + ' h' : new Date(t).toLocaleDateString('es'); };
 // Qué hizo cada agente, dicho en palabras (y con el detalle completo: ruta, comando…)

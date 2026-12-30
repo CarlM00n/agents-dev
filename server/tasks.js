@@ -97,7 +97,7 @@ const ACTION_VERB = /^(crea|crear|agrega|agregar|añade|añadir|implementa|imple
 function chatTaskFor(main, prompt, poPlanText) {
   if (S.settings.chatTasks === false || process.env.OFFICE_NO_CHAT_TASKS) return null;
   let txt = String(poPlanText !== null && poPlanText !== undefined ? poPlanText : prompt || '').replace(/\s+/g, ' ').trim();
-  if (poPlanText === null || poPlanText === undefined) { if (/^\//.test(txt)) return null; } // /clear, /tarea… no son trabajo nuevo
+  if (poPlanText === null || poPlanText === undefined) { if (/^(\/|\[?\$(tarea|oficina|revisar)\b)/i.test(txt)) return null; } // /clear, /tarea… no son trabajo nuevo
   if (txt.length < 15 || txt.split(' ').length < 3) return null;
   const isPlan = poPlanText !== null && poPlanText !== undefined;
   if (eco() && !isPlan && txt.split(' ').length < 6 && !ACTION_VERB.test(txt)) return null; // Modo ahorro: charla corta no es trabajo

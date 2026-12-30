@@ -1,6 +1,6 @@
 # Agent Office — contexto del proyecto (léelo primero)
 
-Oficina virtual 3D/2D (extensión de VS Code/Antigravity + servidor Node sin dependencias en `127.0.0.1:4747` + Three.js local) para **ver y organizar agentes y subagentes de Claude Code**. La integración principal es con Claude Code; Codex y Antigravity son experimentales y solo observan.
+Oficina virtual 3D/2D (extensión de VS Code/Antigravity + servidor Node sin dependencias en `127.0.0.1:4747` + Three.js local) para **ver y organizar agentes y subagentes de Claude Code**. La integración principal es con Claude Code; Codex (experimental) usa el tablero igual; Antigravity y Copilot son experimentales y solo observan.
 
 ## Cómo responder
 - Siempre en **español**, sencillo ("for dummies"), directo y **honesto con los límites**.
@@ -63,6 +63,8 @@ Product Owner (General) · Developer en Jefe, dev-fixer y Diseñador UX/UI (Auto
 · 0.17.1 correcciones del instalador de hooks y reportes; comandos de chat también para Codex como skills (`server/codex-commands.js`, `~/.agents/skills`, `$po-plan` crea las tareas él mismo porque Codex solo se observa). Codex no ejecuta hooks «untrusted»: hay que aprobarlos con `/hooks`.
 
 · 0.17.2 «Limpiar todo» el tablero con Deshacer (`/api/tasks/clear {scope:'all'}`, `/restore`), pregunta «¿Ya terminó?» tras 10 min sin señales (`server/stale.js`, `OFFICE_ASK_MS`); las skills de Codex piden salir del sandbox (bloquea 127.0.0.1).
+
+· 0.18.0 Codex deja de ser solo observador (pedido del usuario): con `provider` codex/both sus eventos crean tareas de chat, reciben pendientes, autopiloto en `Stop`, `$po-plan` y sus bloques crean tareas/hallazgos. Sin guía al compactar; `codexIgnored` avisa si «Tu IA» no lo incluye. Prueba 52. Sin probar con un Codex real.
 
 ## Pendiente / ideas
 - (hecho en 0.9.7) Los archivos del equipo base se crean solos al sembrar el equipo.

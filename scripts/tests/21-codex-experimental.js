@@ -87,9 +87,9 @@ module.exports = async (T) => {
     const run = (args, input) => new Promise((res) => { const c = spawn(process.execPath, [HOOK, ...args], { env: { ...process.env, HOME: DATA, USERPROFILE: DATA } }); let o = '', e = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (e += d)); c.on('exit', (status) => res({ status, stdout: o, stderr: e })); c.stdin.end(input); });
     const ev = JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'c1', source: 'startup', cwd: '/x' });
     try {
-    const c = await run(['4781', '--codex'], ev); assert.strictEqual(c.status, 0); assert.strictEqual(c.stdout, ''); assert.strictEqual(c.stderr, '');
+    const c = await run(['4781', '--codex'], ev); assert.strictEqual(c.status, 0); assert.ok(c.stdout.includes('"decision"'), 'Codex recibe lo que responde el servidor'); assert.strictEqual(c.stderr, '');
     assert.strictEqual(got[0].agent_office_source, 'codex'); assert.strictEqual(got[0].source, 'startup');
-    const c2 = await run(['--codex', '4781'], '{ no json'); assert.strictEqual(c2.status, 0); assert.strictEqual(c2.stdout, '', 'entrada rota: sin salida');
+    const c2 = await run(['--codex', '4781'], '{ no json'); assert.strictEqual(c2.status, 0); assert.strictEqual(c2.stderr, '', 'entrada rota: sin errores');
     const cl = await run(['4781'], ev); assert.strictEqual(cl.status, 0); assert.ok(cl.stdout.includes('"decision"'), 'Claude sigue imprimiendo igual'); assert.ok(!('agent_office_source' in got[2]), 'Claude no marca origen');
     } finally { stub.close(); }
     const off = await run(['4781', '--codex'], ev); assert.strictEqual(off.status, 0); assert.strictEqual(off.stdout, ''); // servidor apagado: silencio
@@ -102,7 +102,7 @@ module.exports = async (T) => {
     await ex({ hook_event_name: 'SessionStart', source: 'startup' }); assert.ok(!(await state()).agents.some((a) => a.id === 'cx:cxs'), 'con provider claude los eventos de Codex se ignoran');
     assert.strictEqual((await J('PUT', '/api/settings', { provider: 'codex' })).status, 200); // a partir de aquí Agent Office sí muestra a Codex
     let r = await ex({ hook_event_name: 'SessionStart', source: 'startup' }); assert.strictEqual(r.status, 200);
-    r = await ex({ hook_event_name: 'UserPromptSubmit', prompt: 'hola codex' }); assert.deepStrictEqual(r.body, { ok: true }, 'Codex: nunca se devuelve contexto');
+    r = await ex({ hook_event_name: 'UserPromptSubmit', prompt: 'hola codex' }); assert.strictEqual(r.status, 200);
     r = await ex({ hook_event_name: 'PreCompact', trigger: 'manual' }); assert.deepStrictEqual(r.body, { ok: true });
     await ex({ hook_event_name: 'SubagentStart', agent_id: 'ag1', agent_type: 'reviewer' });
     await ex({ hook_event_name: 'PreToolUse', tool_name: 'shell', tool_input: { command: 'ls' }, agent_id: 'ag1' });
@@ -111,7 +111,9 @@ module.exports = async (T) => {
     const sub = st.agents.find((a) => a.parentId === 'cx:cxs'); assert.ok(sub && sub.source === 'codex' && sub.subagentType === 'reviewer');
     await ex({ hook_event_name: 'Stop', last_assistant_message: 'listo', stop_hook_active: false });
     await J('PUT', '/api/settings', { autopilot: true });
-    r = await ex({ hook_event_name: 'Stop' }); assert.deepStrictEqual(r.body, { ok: true }, 'Codex: ni con autopiloto se devuelve decisión');
+    await J('POST', '/api/tasks', { agent: 'codex-demo', title: 'Pendiente para el autopiloto de Codex' });
+    r = await ex({ hook_event_name: 'Stop' }); assert.strictEqual(r.body.hookOutput && r.body.hookOutput.decision, 'block', 'autopiloto también con Codex');
+    r = await ex({ hook_event_name: 'Stop', stop_hook_active: true }); assert.deepStrictEqual(r.body, { ok: true }, 'sin bucle');
     await J('PUT', '/api/settings', { autopilot: false });
     await ex({ hook_event_name: 'SessionEnd' });
     // Claude igual que antes: mismo sid con otro origen no se mezcla

@@ -1,7 +1,7 @@
 'use strict';
 // Agent Office — bloque «Tu IA» (Ajustes): elegir Claude Code, Codex o las dos, y conectar/quitar Codex.
 // Qué hace: guarda settings.provider y llama a /api/codex/status|install|uninstall; pinta el estado en palabras simples.
-// Qué NO hace: no cambia nada de lo que ya existe para Claude, no toca el servidor y no controla Codex (solo observa).
+// Qué NO hace: no cambia nada de lo que ya existe para Claude, no toca el servidor y no controla Codex.
 // Todos sus nombres empiezan por «pv»/«PV_» porque los scripts clásicos comparten el ámbito global. Se carga antes de ui-extra.js.
   const PV_OPTS = [
     ['claude', 'Claude Code', 'Es lo que ya usas. Funciona completo.', ''],
@@ -13,7 +13,7 @@
     'No es un enlace de cuenta: Agent Office no entra a tu cuenta de ChatGPT.',
     'Solo ve lo que Codex le avisa por sus hooks.',
     'En Codex, escribe /hooks y confía en el hook de Agent Office.',
-    'En Codex Agent Office solo observa: no le manda contexto ni comandos.',
+    'Con Codex funciona el tablero igual que con Claude, salvo la guía al compactar y las copias en paralelo (solo se sugieren).',
     'Después de conectar, reinicia Codex.',
   ];
   let pvInfo = null, pvIas = null, pvCMsg = '', pvNote = '', pvNoteBad = false, pvMsg = '', pvBusy = false, pvShown = '';

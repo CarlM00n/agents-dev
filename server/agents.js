@@ -37,7 +37,7 @@ function placeholderOf(r) {
   };
 }
 // Antigravity, Copilot y las sesiones de Codex solo se observan (nunca reciben tareas): no «ocupan» a un registrado con el mismo nombre.
-const observedOnly = (a) => a.source === 'antigravity' || a.source === 'copilot' || (a.source === 'codex' && a.kind === 'main');
+const observedOnly = (a) => a.source === 'antigravity' || a.source === 'copilot'; // Codex recibe pendientes: no cuenta como solo observado
 const isLiveFor = (r) => [...S.agents.values()].some((a) => !observedOnly(a) && slugify(assignKey(a)) === slugify(regKey(r)));
 const resolveAgent = (id) => {
   const a = S.agents.get(id);

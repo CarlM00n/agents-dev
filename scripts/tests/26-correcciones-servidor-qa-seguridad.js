@@ -84,7 +84,7 @@ module.exports = async (T) => {
           await cx({ hook_event_name: 'SubagentStart', agent_id: 'cxa-' + prov, agent_type: 'qa-tester' });
           await cx({ hook_event_name: 'Stop', last_assistant_message: 'listo' });
           const s = await o.st();
-          assert.strictEqual(s.tasks.length, before, prov + ': Codex no crea tareas nuevas: ' + JSON.stringify(s.tasks.map((t) => t.title)));
+          assert.ok(s.tasks.length >= before && s.tasks.some((t) => t.source === 'chat' && t.title.includes(prov)), prov + ': Codex crea su tarea de chat: ' + JSON.stringify(s.tasks.map((t) => t.title)));
           assert.ok(!s.tasks.some((t) => t.source === 'subagent'), prov + ': sin subtareas de segundo plano');
           const m = s.agents.find((a) => a.id === 'cx:cxz'); assert.ok(m && !m.bg, prov + ': el agente de Codex no queda en segundo plano');
           assert.ok(s.agents.filter((a) => a.parentId === 'cx:cxz').every((a) => a.status === 'done'), prov + ': su subagente se cierra con el Stop');

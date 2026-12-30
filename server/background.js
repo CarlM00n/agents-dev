@@ -59,7 +59,7 @@ function finishSub(id, result, end = 'sweep') {
   if (s.result) log(s, 'result', '', s.result);
   const reg = regFor(s), open = S.ideas.filter((i) => i.status === 'analyzing' && (!i.dir || fits(i, projDir(s.cwd))));
   const opinion = plainText(result, 420);
-  if (reg && opinion && open.length && roleOfEntry(reg) !== 'po' && s.source !== 'codex') { // lo que respondió un integrante del squad (no el PO) queda como su opinión
+  if (reg && opinion && open.length && roleOfEntry(reg) !== 'po') { // lo que respondió un integrante del squad (no el PO) queda como su opinión
     open[open.length - 1].opinions.push({ key: regKey(reg), name: reg.name, text: opinion, t: Date.now() });
     saveIdeas();
   }

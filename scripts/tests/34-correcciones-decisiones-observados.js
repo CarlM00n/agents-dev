@@ -81,7 +81,8 @@ module.exports = async (T) => {
     await hook('cxx', { hook_event_name: 'SessionStart', cwd: '/x/concodex', agent_office_source: 'codex' });
     for (const k of ['conag', 'concodex']) { await J('POST', '/api/registry', { name: k, kind: 'main' }); await newTask('Tarea de ' + k, k); }
     ctx = await say('s1');
-    assert.ok(ctx.includes('Tarea de conag') && ctx.includes('Tarea de concodex'), ctx);
+    assert.ok(ctx.includes('Tarea de conag') && !ctx.includes('Tarea de concodex'), ctx); // Codex recibe lo suyo; Antigravity solo se observa
+    assert.ok(JSON.stringify((await J('POST', '/api/hook', { hook_event_name: 'UserPromptSubmit', session_id: 'cxx', cwd: '/x/concodex', agent_office_source: 'codex', prompt: 'sigue' }))).includes('Tarea de concodex'), 'la tarea le llega a la sesión de Codex');
     await stop('s1');
 
     // ---- sesión cerrada de otra carpeta: la respuesta espera a una sesión de ESA carpeta (no se entrega a otro proyecto)

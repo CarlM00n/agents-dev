@@ -9,7 +9,7 @@ const { S } = require('../state');
 
 module.exports = function (req, res, url, m, p, body) {
   if (m === 'POST' && p === '/api/hook') {
-    const out = (body.agent_office_source === 'codex' ? (handleHook(body), '') : handleHook(body)) || ''; // Codex: solo observador, nunca se devuelve contexto
+    const out = handleHook(body) || '';
     return send(res, 200, typeof out === 'object' ? { ok: true, hookOutput: out } : out ? { ok: true, context: out } : { ok: true });
   }
   if (m === 'POST' && p === '/api/event') {

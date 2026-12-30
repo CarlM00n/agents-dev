@@ -41,7 +41,7 @@ al terminar su respuesta). Más abajo está explicado paso a paso.
 ## 2. Instalar (2 minutos)
 
 1. Abre **VS Code** o **Antigravity**.
-2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.17.2.vsix`.
+2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.18.0.vsix`.
 3. Cuando pregunte, pulsa **Instalar** para añadir los *hooks* de Claude Code. Es lo que conecta a Claude con la
    oficina (modifica `~/.claude/settings.json`, con copia de seguridad, y no borra tus otros hooks).
 4. **Cierra y vuelve a abrir tus sesiones de Claude Code.** Ya aparecerán en la oficina.
@@ -557,7 +557,7 @@ npm run office    # TODO en uno, sin VS Code: instala los hooks, arranca y abre 
 
 **Tu IA: Claude o Codex (EXPERIMENTAL).** En **Ajustes → Tu IA** puedes cambiarla cuando quieras: **Claude Code** (por defecto, lo de siempre), **Codex (ChatGPT)**, **Las dos** o **Aún no tengo ninguna**; cada IA tiene su panel con su estado y su botón Conectar. Con Codex, «Conectar Codex» escribe los hooks en `~/.codex/hooks.json` (con copia `.bak-agent-office`, sin enlaces simbólicos, sin pisar lo tuyo) y, si quieres, tus agentes como archivos `.toml` en `~/.codex/agents/` (los que Agent Office crea llevan una marca; «Quitar de Codex» solo borra esos). Cosas que debes saber:
 - **No es un enlace de cuenta.** Agent Office no lee tu cuenta de ChatGPT ni tus tokens: solo ve lo que Codex le avisa por hooks.
-- **En Codex Agent Office solo observa:** ve al agente, su actividad y sus subagentes (con la marca «Codex»), pero no le inyecta contexto, y el texto de Codex **no** crea tareas, hallazgos ni planes por sí solo (ver «Comandos en Codex»). Si eliges «Claude», los eventos de Codex se ignoran.
+- **El tablero funciona con Codex igual que con Claude:** agente en la oficina, una tarea por cada mensaje, pendientes que se entregan al escribirle, 🤖 autopiloto, 💸 modo ahorro, el PO asigna las tareas sin dueño, `$po-plan` y limpiar el tablero. **No funciona** la guía al compactar (Codex no la admite) y las copias en paralelo solo se sugieren. El texto de Codex ya puede crear tareas y hallazgos, igual que el de Claude. Si usas Claude y Codex en la misma carpeta, cada pendiente lo recibe la IA que escriba primero. Si eliges «Claude», los eventos de Codex se descartan y el Tablero lo avisa.
 - **Hay que aprobar los hooks dentro de Codex** (`/hooks`, en el Codex de terminal) y abrir un chat nuevo. Sin aprobarlos, Codex no los ejecuta y **no aparece ningún agente**. Si usas solo la extensión de VS Code, su programa está en `~/.vscode/extensions/openai.chatgpt-*/bin/<sistema>/codex`.
 - **Comandos en Codex.** El botón **⌨ Instalar comandos de chat** (o «Conectar») crea en `~/.agents/skills` las skills `$po-plan`, `$tarea`, `$oficina` y `$revisar`; no pisa skills tuyas con el mismo nombre y solo se ejecutan si las escribes tú. **Codex te pedirá permiso para conectarse a Agent Office: acéptalo.** Su zona protegida (sandbox) bloquea la conexión, incluso dentro de tu equipo. `$po-plan` crea las tareas directamente: no hay consulta al equipo, tarjeta de idea ni cadena de QA como en Claude.
 - **Sin probar con un Codex real.** El formato de `hooks.json` se confirmó en la documentación oficial; que Codex acepte nuestros archivos tal cual, no. `CODEX_HOME` solo se respeta si es una ruta dentro de tu carpeta personal.

@@ -51,13 +51,18 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
   if (p.agent_office_source && p.agent_office_source !== 'codex') return '';
   const sid = p.session_id || 'sin-sesion';
   const cwd = p.cwd || '';
-  // Codex (experimental): el hook añade agent_office_source (no `source`, que ya usa SessionStart). Solo se OBSERVA: nunca devolvemos contexto ni bloqueos.
+  // Codex (experimental): el hook añade agent_office_source (no `source`, que ya usa SessionStart). Con Codex elegido usa el tablero igual que Claude;
+  // lo que Codex no permite: guía al compactar (ignora la salida de PreCompact) y atar copias en paralelo a una instancia (no avisa al lanzarlas).
   const cx = p.agent_office_source === 'codex';
   // Aislamiento de Codex: si la persona usa solo Claude, los eventos de Codex se ignoran del todo (ni agentes cx: ni tareas).
-  if (cx && !['codex', 'both'].includes(S.settings.provider)) return '';
+  if (cx && !['codex', 'both'].includes(S.settings.provider)) {
+    if (!S.codexIgnoredAt) { S.codexIgnoredAt = Date.now(); scheduleBroadcast(); } // se avisa en el Tablero: llega Codex pero «Tu IA» no lo incluye
+    return '';
+  }
+  if (cx) S.codexIgnoredAt = 0;
   const mainId = (cx ? 'cx:' : 'cc:') + sid;
   const main = upsertAgent(mainId, { name: path.basename(cwd) || (cx ? 'codex' : 'claude'), cwd, kind: 'main', source: cx ? 'codex' : 'claude-code', sid });
-  if (!cx && cwd && S.settings.reportsCwd !== cwd && ev === 'UserPromptSubmit' && isDir(cwd)) { S.settings.reportsCwd = cwd; save('settings.json', S.settings); }
+  if (cwd && S.settings.reportsCwd !== cwd && ev === 'UserPromptSubmit' && isDir(cwd)) { S.settings.reportsCwd = cwd; save('settings.json', S.settings); }
   if (main.status === 'offline') main.status = 'idle';
   if (p.transcript_path || ev === 'PreCompact' || (ev === 'SessionStart' && p.source === 'compact')) {
     const reset = ev === 'PreCompact' || (ev === 'SessionStart' && p.source === 'compact');
@@ -79,7 +84,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
 
     case 'UserPromptSubmit': {
       main.status = 'thinking'; main.autoRounds = 0;
-      const poPlanText = cx ? null : parsePoPlan(p.prompt); // Codex no crea ideas con /PO-Plan
+      const poPlanText = parsePoPlan(p.prompt); // /PO-Plan (Claude) o $po-plan (Codex)
       let reuseNote = '';
       if (poPlanText !== null) {
         const r = poPlanText ? createPlanIdea(poPlanText, projDir(cwd)) : null;
@@ -95,10 +100,10 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
         main.cardId = c.id;
       }
       // Cada mensaje (con contenido) del chat se vuelve una tarea del tablero, de quien la recibe, ya «En curso»
-      const chatTask = cx ? null : chatTaskFor(main, p.prompt, poPlanText); // Codex solo observa: nada de tareas de chat
+      const chatTask = chatTaskFor(main, p.prompt, poPlanText);
       if (chatTask && poPlanText && poPlanText !== null) { const ri = S.ideas.find((i) => i.viaCommand && i.text === String(poPlanText).slice(0, 2000) && (i.dir || '') === projDir(cwd)); if (ri && !ri.chatTaskId) { ri.chatTaskId = chatTask.id; saveIdeas(); } }
       scheduleBroadcast();
-      { if (cx) return ''; const pc = pendingContextFor(main); return reuseNote ? reuseNote + (pc ? '\n' + pc : '') : pc; }
+      { const pc = pendingContextFor(main); return reuseNote ? reuseNote + (pc ? '\n' + pc : '') : pc; }
     }
 
     case 'PreToolUse':
@@ -157,7 +162,7 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
     case 'SubagentStop': {
       // sin agent_id no sabemos cuál terminó; con él, solo cerramos subagentes que ya conocíamos
       const s = p.agent_id ? subForAgentId(main, p.agent_id, p.agent_type, false) : null;
-      if (!cx) ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name), s ? s.id : '', projDir(main.cwd)); // texto de Codex nunca crea tareas ni hallazgos
+      ingestBlocks(p.last_assistant_message, s ? assignKey(s) : String(p.agent_type || main.name), s ? s.id : '', projDir(main.cwd));
       // si se emparejó por orden entre dos iguales y aún no se confirmó, se espera a PostToolUse para no cerrar la tarea de la otra
       if (s && !cx && s.guess && !s.confirmed && s.status !== 'done') { s.stopped = { result: p.last_assistant_message }; par.endEdits(s.id); }
       else if (s) finishSub(s.id, p.last_assistant_message, 'sure');
@@ -181,12 +186,12 @@ function handleHook(p) { // devuelve texto de contexto solo para UserPromptSubmi
         // su «fin» puede ser en realidad el de otra igual que aún no dio el suyo: entonces no cuenta como aviso
         const mixed = new Set(subs.filter((s) => unsure(s) && subs.some((x) => x !== s && unsure(x) && !x.stopped && assignKey(x) === assignKey(s))));
         for (const s of subs) if (!active.includes(s)) finishSub(s.id, s.stopped && !unsure(s) ? s.stopped.result : undefined, s.stopped && !active.length && !mixed.has(s) ? 'sure' : 'sweep');
-        if (!cx) ingestBlocks(p.last_assistant_message, main.name, '', projDir(main.cwd));
+        ingestBlocks(p.last_assistant_message, main.name, '', projDir(main.cwd));
         if (active.length) { active.forEach((s) => { s.bg = true; }); main.bg = true; syncBgSubtasks(main, active); }
         else { main.bg = false; finishTasks(sessionMatch(main), p.last_assistant_message); } }
       // Autopiloto (opcional): si quedan pendientes recién asignados, Claude retoma el trabajo en vez de detenerse.
       // Máximo una vez por mensaje tuyo, y nunca si Claude ya venía continuando por un hook.
-      if (S.settings.autopilot && !cx && !p.stop_hook_active && !main.autoRounds) {
+      if (S.settings.autopilot && !p.stop_hook_active && !main.autoRounds) {
         const ctx = pendingContextFor(main, { auto: true });
         if (ctx) {
           main.autoRounds = 1; main.status = 'working';

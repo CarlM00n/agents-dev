@@ -11,7 +11,7 @@
 // criterio = existe COPILOT_HOOK_DIR (solo la define Copilot dentro de un hook suyo; COPILOT_CLI/COPILOT_HOME/COPILOT_PROJECT_DIR podrían heredarse a un terminal donde corra Claude Code, así que NO se usan).
 // LÍMITE conocido: si Claude Code se lanza desde un terminal de Copilot que hereda COPILOT_HOOK_DIR, los eventos de ESE Claude también se marcan
 // como de Copilot y el servidor los descarta (no aparecen en Agent Office). Es el precio de no mezclar ambos mundos.
-// Con --codex (EXPERIMENTAL, OpenAI Codex CLI) es SOLO observador: marca el evento como de Codex y no imprime nada ni devuelve bloqueos (siempre sale con 0).
+// Con --codex (EXPERIMENTAL, OpenAI Codex) marca el evento como de Codex; imprime lo mismo que para Claude: pendientes (UserPromptSubmit) y autopiloto (Stop, en JSON).
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -44,7 +44,7 @@ process.stdin.on('end', () => {
       res.setEncoding('utf8');
       res.on('data', (c) => (out += c));
       res.on('end', () => {
-        if (codex || fromCopilot) process.exit(0); // observador: nada por stdout
+        if (fromCopilot) process.exit(0); // observador: nada por stdout. Codex recibe contexto (UserPromptSubmit) y autopiloto (Stop) igual que Claude
         try {
           const j = JSON.parse(out);
           if (j && j.hookOutput && typeof j.hookOutput === 'object') process.stdout.write(JSON.stringify(j.hookOutput) + '\n'); // p. ej. autopiloto en Stop

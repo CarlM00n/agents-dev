@@ -43,7 +43,7 @@ function codexStatus() {
     eventsSeen: seen.length > 0, // ¿ya llegó algún evento real de Codex?
     notes: [
       'Experimental: no se ha probado con un Codex real.',
-      'Agent Office solo observa a Codex por hooks; no inyecta contexto ni bloquea nada.',
+      'Agent Office no controla a Codex: por hooks le entrega pendientes al escribirle y, con el autopiloto, al terminar. No admite la guía al compactar.',
       'Codex pide revisar y confiar los hooks nuevos: abre /hooks dentro de Codex. Agent Office no puede comprobarlo.',
       'Reinicia las sesiones de Codex abiertas para que lean los hooks.',
     ],

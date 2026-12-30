@@ -37,7 +37,7 @@ module.exports = async (T) => {
         // 6) CODEX_HOME fuera de la carpeta personal: se ignora y se avisa
         const cs = (await call('GET', '/api/codex/status')).body;
         assert.ok(cs.hooks.hooksFile.startsWith(path.join(D, '.codex')), cs.hooks.hooksFile); assert.ok(cs.hooks.warnings.some((w) => /CODEX_HOME/.test(w)), JSON.stringify(cs.hooks.warnings));
-        // 3) con provider both: el agente aparece, pero Codex solo observa
+        // 3) con provider both: Codex usa el tablero igual que Claude
         assert.strictEqual((await call('PUT', '/api/settings', { provider: 'both' })).status, 200);
         await cc({ hook_event_name: 'UserPromptSubmit', prompt: 'crea una función nueva de login para el sistema' }); // Claude: tarea de chat en curso, nombre «same»
         assert.ok((await st()).tasks.some((t) => t.source === 'chat' && t.status === 'doing' && t.key === 'same'), 'Claude sigue creando su tarea de chat');
@@ -50,17 +50,17 @@ module.exports = async (T) => {
         await cx({ hook_event_name: 'Stop', last_assistant_message: PLAN + '\n' + DEC });
         let s = await st();
         assert.ok(s.agents.some((a) => a.id === 'cx:cxz' && a.source === 'codex') && s.agents.some((a) => a.parentId === 'cx:cxz'), 'el agente y su subagente de Codex sí aparecen');
-        assert.strictEqual(s.tasks.length, before, 'Codex no crea tareas (chat, plan, decisión ni to-do): ' + JSON.stringify(s.tasks.map((t) => t.title)));
-        assert.ok(!s.ideas.some((i) => /pagos/.test(i.text || i.title || '')), 'Codex no crea ideas con /PO-Plan');
+        const titulos = s.tasks.map((t) => t.title);
+        assert.ok(s.tasks.length > before && titulos.some((x) => /pagos/.test(x)) && titulos.some((x) => /inventada/.test(x)), 'Codex crea tarea de chat y tareas del plan: ' + JSON.stringify(titulos));
+        assert.ok(s.ideas.some((i) => /pagos/.test(i.text || i.title || '')), 'el PO recibe la idea de Codex');
         // 3e) Codex nunca cierra tareas de Claude
         assert.ok(s.tasks.some((t) => t.source === 'chat' && t.status === 'doing' && t.key === 'same'), 'el cx: no cerró la tarea de Claude con el mismo nombre');
         // control: Claude con el mismo bloque sí lo procesa
         await cc({ hook_event_name: 'Stop', last_assistant_message: DEC2 });
         s = await st(); assert.ok(s.tasks.some((t) => /CLAUDE/.test(t.title)), 'Claude sigue leyendo sus bloques');
-        assert.ok(!s.tasks.some((t) => /CODEX|inventada/.test(t.title)));
       } finally { await stopSrv(srv); }
-      // 3c) reportsCwd: solo el cwd de Claude (el de Codex no lo cambia)
-      const set = JSON.parse(fs.readFileSync(path.join(D, 'data', 'settings.json'), 'utf8')); assert.strictEqual(set.reportsCwd, B, 'reportsCwd viene de Claude, no de Codex: ' + set.reportsCwd);
+      // 3c) reportsCwd: el del último mensaje, sea de Claude o de Codex
+      const set = JSON.parse(fs.readFileSync(path.join(D, 'data', 'settings.json'), 'utf8')); assert.strictEqual(set.reportsCwd, A, 'reportsCwd es el proyecto del último mensaje: ' + set.reportsCwd);
     }
 
     // ---- 5, 9, 7, 6) lib/codex.js con HOME temporal
