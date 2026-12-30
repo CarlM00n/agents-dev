@@ -18,12 +18,12 @@ const { DEFAULT_TEAM } = require('./team-base');
 const { slugify, tildeText, writeFailText } = require('./utils');
 
 const PROVIDERS = ['claude', 'codex', 'both', 'none'];
-const COMMANDS_NOTICE = 'Los comandos de chat (/PO-Plan, /tarea, /oficina, /revisar) son de Claude Code: con tu IA actual no se instalan.';
+const COMMANDS_NOTICE = 'Los comandos de chat necesitan Claude Code o Codex: elige tu IA en Ajustes → Tu IA.';
 // Sin elegir (o valor raro) = claude: así quien ya usaba Agent Office no nota nada
 const providerOf = () => (PROVIDERS.includes(S.settings.provider) ? S.settings.provider : 'claude');
 const wantsClaude = (p = providerOf()) => p === 'claude' || p === 'both';
 const wantsCodex = (p = providerOf()) => p === 'codex' || p === 'both';
-const commandsAllowed = () => wantsClaude();
+const commandsAllowed = (p = providerOf()) => wantsClaude(p) || wantsCodex(p);
 const claudeDir = () => process.env.OFFICE_CLAUDE_DIR || path.join(os.homedir(), '.claude');
 const claudeSettings = () => path.join(claudeDir(), 'settings.json');
 const needsProvider = () => !S.settings.providerChosen && !process.env.OFFICE_NO_SEED;

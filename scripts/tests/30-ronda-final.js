@@ -45,11 +45,11 @@ module.exports = async (T) => {
       assert.strictEqual(fs.readFileSync(ext, 'utf8'), 'x', 'no escribe a través del enlace');
       fs.rmSync(f);
     }
-    // con codex no se instalan comandos
+    // con codex se instalan sus skills, no los comandos de Claude
     fs.rmSync(cdir, { recursive: true, force: true });
     await call('POST', '/api/provider', { provider: 'codex' });
     const kc = await call('POST', '/api/provider/connect', { provider: 'codex' });
-    assert.ok(!kc.body.commands, 'codex no trae commands'); assert.ok(!fs.existsSync(cdir));
+    assert.deepStrictEqual(kc.body.commands.ias, ['codex'], 'codex instala sus skills'); assert.ok(!fs.existsSync(cdir));
 
     // textos del front
     const mod = rd('ui-modals.js'), app = rd('app.js'), brd = rd('ui-board.js');

@@ -7,6 +7,7 @@ const path = require('path');
 const hooksLib = require('../lib/hooks');
 const { roleName, roleOfEntry, saveRegistry } = require('./agents');
 const { safeWrite } = require('./security');
+const { installCodexSkills, refreshCodexSkills } = require('./codex-commands');
 const { S, eco, save } = require('./state');
 const { DEFAULT_TEAM, roleProtocol } = require('./team-base');
 const { nid, slugify } = require('./utils');
@@ -14,9 +15,17 @@ const { nid, slugify } = require('./utils');
 // ------------------------------------------------------------ comandos de chat para Claude Code
 const commandsDir = () => path.join(process.env.OFFICE_CLAUDE_DIR || path.join(os.homedir(), '.claude'), 'commands');
 // Instala los comandos de chat. Devuelve { ok, dir, commands } o { ok:false, error } con un mensaje claro (nunca lanza).
-function installCommands() {
-  const prov = require('./provider');
-  if (!prov.commandsAllowed()) return { ok: false, skipped: true, dir: commandsDir(), error: prov.COMMANDS_NOTICE };
+// Según la IA elegida: comandos de Claude Code, skills de Codex o ambos. `ias` dice cuáles quedaron listos.
+function installCommands(which) {
+  const prov = require('./provider'), p = which || prov.providerOf();
+  if (!prov.commandsAllowed(p)) return { ok: false, skipped: true, dir: commandsDir(), error: prov.COMMANDS_NOTICE };
+  const parts = [];
+  if (prov.wantsClaude(p)) parts.push(['claude', installClaudeCommands()]);
+  if (prov.wantsCodex(p)) parts.push(['codex', installCodexSkills()]);
+  const bad = parts.filter(([, r]) => !r.ok);
+  return { ...parts[0][1], ok: !bad.length, ias: parts.filter(([, r]) => r.ok).map(([ia]) => ia), ...(bad.length ? { link: bad.some(([, r]) => r.link || r.foreign), error: bad.map(([, r]) => r.error).join(' ') } : {}) };
+}
+function installClaudeCommands() {
   try {
     fs.mkdirSync(commandsDir(), { recursive: true });
     for (const [n, txt] of Object.entries(claudeCommands())) { if (!safeWrite(path.join(commandsDir(), n + '.md'), txt, undefined, cmdRoot())) throw Object.assign(new Error(`El comando /${n} es un enlace simbólico (o está dentro de uno que sale de tu carpeta personal). Por seguridad no lo toqué: bórralo o reemplázalo por un archivo normal y vuelve a intentarlo.`), { code: 'ELINK' }); }
@@ -33,7 +42,9 @@ const TOKEN_HDR = `-H @"$HOME/.agent-office/token.hdr"`; // el archivo trae «X-
 // Al arrancar: los comandos creados por Agent Office (descripción «Agent Office - …») se actualizan; los ajenos no se tocan
 function refreshCommands() {
   try {
-    if (!require('./provider').commandsAllowed()) return; // con Codex o sin IA no se toca ~/.claude
+    const prov = require('./provider');
+    if (prov.wantsCodex()) refreshCodexSkills();
+    if (!prov.wantsClaude()) return; // con Codex o sin IA no se toca ~/.claude
     for (const [n, txt] of Object.entries(claudeCommands())) {
       const f = path.join(commandsDir(), n + '.md');
       let st = null; try { st = fs.lstatSync(f); } catch { continue; }

@@ -11,6 +11,10 @@ module.exports = async (T) => {
       const PROJ = path.join(D9, 'proyecto'); fs.mkdirSync(PROJ);
       const OUT = path.join(D9, 'fuera'); fs.mkdirSync(OUT);
       const b9 = 'http://127.0.0.1:4795';
+      // puede existir un respaldo previo en el repo (lo crea la app al usarla): solo importa que no se cree ni cambie
+      const BAK_REPO = path.join(__dirname, '..', 'CLAUDE.md.bak-agent-office');
+      const fecha = () => (fs.existsSync(BAK_REPO) ? fs.statSync(BAK_REPO).mtimeMs : null);
+      const fechaAntes = fecha();
       const srv9 = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'server.js')], { env: { ...process.env, OFFICE_PORT: '4795', OFFICE_DATA: path.join(D9, 'data'), HOME: D9, USERPROFILE: D9, OFFICE_NO_SEED: '1', OFFICE_CTX_DELAY_MS: '300', OFFICE_REPORT_DELAY_MS: '100', OFFICE_NO_CHAT_TASKS: '1' }, stdio: 'ignore' });
       const K9 = async (m, u, b) => { const r = await fetch(b9 + u, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, ...(await r.json()) }; };
       const web9 = (b) => fetch(b9 + '/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: b9 }, body: JSON.stringify(b) }); // como desde la página: source 'user'
@@ -126,7 +130,7 @@ module.exports = async (T) => {
         const g6 = await (await fetch(b9 + '/api/context')).json();
         assert.ok(g6.info.error && g6.info.path === path.join(PROJ6, 'CLAUDE.md') && g6.file === g6.info.path, 'la ruta del error es la actual: ' + g6.info.path);
         assert.strictEqual((await fetch(b9 + '/api/state')).status, 200);
-        assert.ok(!fs.existsSync(path.join(__dirname, '..', 'CLAUDE.md.bak-agent-office')), 'nunca se escribe en el repo real');
+        assert.strictEqual(fecha(), fechaAntes, 'nunca se escribe en el repo real');
       } finally { await stopSrv(srv9); fs.rmSync(D9, { recursive: true, force: true }); }
     }
 

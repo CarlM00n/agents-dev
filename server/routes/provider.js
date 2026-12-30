@@ -27,11 +27,11 @@ module.exports = function (req, res, url, m, p, body) {
     if (which === 'none') return send(res, 400, { ok: false, error: geminiOn() ? 'Aquí no hay nada de Claude Code ni de Codex que conectar. Gemini (experimental) se conecta con su propio botón.' : 'Elegiste «Aún no tengo ninguna»: no hay nada que conectar. Elige Claude Code o Codex cuando quieras.' });
     const r = prov.connect(which);
     const exp = r.ok && (which === prov.providerOf()) ? prov.afterChange(which) : null;
-    // Claude/both: los comandos de chat (/PO-Plan, /tarea…) van junto con los hooks (misma función segura que «Crear mi equipo»). Si falla, la conexión de hooks sigue valiendo.
+    // Los comandos de chat (Claude: /PO-Plan…; Codex: $po-plan…) van junto con los hooks (misma función segura que «Crear mi equipo»). Si falla, la conexión de hooks sigue valiendo.
     let cmds = null;
-    if (r.ok && (which === 'claude' || which === 'both')) { try { cmds = installCommands(); } catch (e) { cmds = { ok: false, error: 'No pude instalar los comandos de chat: ' + e.message }; }
+    if (r.ok) { try { cmds = installCommands(which); } catch (e) { cmds = { ok: false, error: 'No pude instalar los comandos de chat: ' + e.message }; }
       const home = require('os').homedir(), hide = (t) => String(t || '').split(home).join('~'); // sin rutas completas en la respuesta
-      cmds = { ok: !!cmds.ok, ...(cmds.skipped ? { skipped: true } : {}), ...(cmds.commands ? { commands: cmds.commands } : {}), ...(cmds.error ? { error: hide(cmds.error) } : {}) };
+      cmds = { ok: !!cmds.ok, ...(cmds.skipped ? { skipped: true } : {}), ...(cmds.commands ? { commands: cmds.commands } : {}), ...(cmds.ias ? { ias: cmds.ias } : {}), ...(cmds.error ? { error: hide(cmds.error) } : {}) };
     }
     scheduleBroadcast();
     if (!r.ok) {

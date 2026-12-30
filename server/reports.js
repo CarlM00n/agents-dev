@@ -133,7 +133,8 @@ function writeReport(root, rel, txt) {
   let cur = null; try { cur = fs.readFileSync(f, 'utf8'); } catch { /* nuevo */ }
   if (rel === 'README.md' && cur !== null && cur.replace(/_Generado.*\n/, '') === txt.replace(/_Generado.*\n/, '')) return ''; // el índice solo cambia de hora
   if (cur === txt) return '';
-  if (cur !== null && (rel === 'README.md' ? !cur.includes('_Generado automáticamente') : losesEntries(cur, txt))) {
+  // un archivo vacío o solo espacios no tiene nada que respaldar: se escribe directamente
+  if (cur !== null && cur.trim() !== '' && (rel === 'README.md' ? !cur.includes('_Generado automáticamente') : losesEntries(cur, txt))) {
     // la copia va junto al archivo: nunca a través de un enlace
     if (fs.lstatSync(root).isSymbolicLink() || fs.lstatSync(f).isSymbolicLink() || !inside(realAncestor(path.dirname(f)), realAncestor(root))) return 'link';
     if (!backupNumbered(f)) return 'full';

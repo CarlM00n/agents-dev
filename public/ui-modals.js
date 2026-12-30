@@ -83,13 +83,17 @@
   const copyBtn = async (btn, text) => flash(btn, (await copyText(text)) ? '✔ Copiado' : 'No se pudo copiar');
 
   // ------------------------------------------------------------------ comandos de chat en 1 clic
-  const CMD_OK = '✔ Listo. Ya puedes escribir /PO-Plan, /tarea, /oficina y /revisar. Si Claude Code ya estaba abierto, reinicia tu sesión o escribe /clear.';
+  const CMD_HOW = {
+    claude: 'En Claude Code escribe /PO-Plan, /tarea, /oficina o /revisar (reinicia la sesión o escribe /clear).',
+    codex: 'En Codex escribe $po-plan, $tarea, $oficina o $revisar (abre un chat nuevo). Codex puede pedirte permiso para conectarse a tu equipo.',
+  };
+  const cmdHow = (r) => ((r && r.ias) || ['claude']).map((ia) => CMD_HOW[ia]).join(' ');
   async function installCmds(msgEl, btn) {
     if (btn) btn.disabled = true;
     if (msgEl) msgEl.textContent = 'Instalando…';
     const r = await api('POST', '/api/commands/install');
     if (btn) btn.disabled = false;
-    if (msgEl) { msgEl.textContent = r.ok ? CMD_OK : '✘ ' + (r.error || 'No se pudo instalar. Revisa los permisos de tu carpeta de Claude.'); msgEl.classList.toggle('warn', !r.ok); }
+    if (msgEl) { msgEl.textContent = r.ok ? '✔ Listo. ' + cmdHow(r) : '✘ ' + (r.error || 'No se pudo instalar. Revisa los permisos de tu carpeta de Claude.'); msgEl.classList.toggle('warn', !r.ok); }
     return r;
   }
   $('#btnCmds').onclick = () => installCmds($('#cmdMsg'), $('#btnCmds'));
@@ -145,7 +149,7 @@
     const ctxBtn = '<button id="ctxFromSetup">📝 Contar de qué trata mi proyecto</button>';
     let inner;
     if (r.deferred) inner = `<h2><span aria-hidden="true">📝</span> Tu equipo quedó anotado</h2><p>${obsOnly() ? 'Con ' + esc(obsName()) + ' Agent Office solo observa, así que' : 'Como todavía no conectaste ninguna IA,'} los ${r.agents ? '<b>' + r.agents + '</b> ' : ''}ayudantes se crearán ${obsOnly() ? 'si conectas Claude Code o Codex' : 'cuando la conectes'}.</p><p><b>${obsOnly() ? 'Si también usas uno de ellos:' : 'Qué hacer:'}</b> entra a <b>Ajustes → Tu IA</b>, elige Claude Code, Codex o las dos y pulsa el botón <b>Conectar</b> de su panel.</p>${notes}`;
-    else if (mode === 'dev') inner = `<h2><span aria-hidden="true">✅</span> Tu equipo está listo</h2><p>Se crearon <b>${r.agents}</b> ayudantes de IA, cada uno con su puesto.</p>${cmdOk ? '<p>También quedaron listos los atajos de chat: <code>/PO-Plan</code>, <code>/tarea</code>, <code>/oficina</code> y <code>/revisar</code>.</p>' : (prov === 'claude' || prov === 'both') ? `<p class="warn small"><span aria-hidden="true">⚠</span> No se pudieron instalar los atajos de chat${r.commands && r.commands.error ? ' (' + esc(r.commands.error) + ')' : ''}. Qué hacer: pulsa <b>⌨ Instalar comandos de chat</b> en la pestaña Agentes.</p>` : ''}${notes}<p><b>Qué hacer ahora:</b> reinicia ${ia}${prov === 'codex' ? '' : ' (o escribe <code>/clear</code> en Claude Code)'} para que vea a tus ayudantes.</p>${prov === 'claude' || prov === 'both' ? '<p class="mut small">Prueba: en el chat escribe <code>/PO-Plan</code> y lo que necesitas.</p>' : ''}`;
+    else if (mode === 'dev') inner = `<h2><span aria-hidden="true">✅</span> Tu equipo está listo</h2><p>Se crearon <b>${r.agents}</b> ayudantes de IA, cada uno con su puesto.</p>${cmdOk ? '<p>También quedaron listos los atajos de chat. ' + esc(cmdHow(r.commands)) + '</p>' : prov !== 'none' ? `<p class="warn small"><span aria-hidden="true">⚠</span> No se pudieron instalar los atajos de chat${r.commands && r.commands.error ? ' (' + esc(r.commands.error) + ')' : ''}. Qué hacer: pulsa <b>⌨ Instalar comandos de chat</b> en la pestaña Agentes.</p>` : ''}${notes}<p><b>Qué hacer ahora:</b> reinicia ${ia}${prov === 'codex' ? '' : ' (o escribe <code>/clear</code> en Claude Code)'} para que vea a tus ayudantes.</p>${prov === 'claude' || prov === 'both' ? '<p class="mut small">Prueba: en el chat escribe <code>/PO-Plan</code> y lo que necesitas.</p>' : ''}`;
     else inner = `<h2><span aria-hidden="true">✨</span> Empezamos desde cero</h2><p>No se creó ningún agente. Pulsa <b>＋ Agente o subagente</b> para crear los tuyos. Si luego quieres el equipo listo, está en <b>Ajustes → Agregar el equipo base</b>.</p>${notes}`;
     openModal(`${inner}<div class="actions">${obsOnly() ? '' : ctxBtn}<button class="primary" id="okClose">Entendido</button></div>`);
     $('#okClose').onclick = closeModal;

@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { claudeCommands, commandsDir, installCommands, seedTeam } = require('../agent-files');
+const { codexSkillsStatus } = require('../codex-commands');
 const { scheduleBroadcast } = require('../broadcast');
 const { sanitizeRoles, sanitizeStyle, styleFor, withBreak } = require('../config');
 const { ROOT } = require('../constants');
@@ -29,7 +30,7 @@ module.exports = function (req, res, url, m, p, body) {
     if (mode === 'dev') {
       team = seedTeam(undefined, { noExport: true });
       files = prov.exportTeam(team.fresh);
-      cmds = installCommands(); // con Codex o sin IA devuelve { ok:false, skipped:true, error: aviso } y no escribe nada
+      cmds = installCommands(); // sin IA devuelve { ok:false, skipped:true, error: aviso } y no escribe nada
     }
     S.settings.teamSeeded = true; S.settings.setupMode = mode; S.settings.providerChosen = true; // quien llama directo a setup sin paso 1 queda con Claude (valor por defecto)
     save('settings.json', S.settings); scheduleBroadcast();
@@ -89,7 +90,7 @@ module.exports = function (req, res, url, m, p, body) {
     }
     return send(res, 404, { error: 'README no disponible' });
   }
-  if (m === 'GET' && p === '/api/commands') return send(res, 200, { available: prov.commandsAllowed(), notice: prov.commandsAllowed() ? '' : prov.COMMANDS_NOTICE, dir: commandsDir(), commands: Object.keys(claudeCommands()).map((n) => ({ name: n, installed: fs.existsSync(path.join(commandsDir(), n + '.md')) })) });
+  if (m === 'GET' && p === '/api/commands') return send(res, 200, { available: prov.commandsAllowed(), notice: prov.commandsAllowed() ? '' : prov.COMMANDS_NOTICE, dir: commandsDir(), commands: [...(prov.wantsClaude() || !prov.commandsAllowed() ? Object.keys(claudeCommands()).map((n) => ({ ia: 'claude', name: n, installed: fs.existsSync(path.join(commandsDir(), n + '.md')) })) : []), ...(prov.wantsCodex() ? codexSkillsStatus().map((c) => ({ ia: 'codex', ...c })) : [])] });
   if (m === 'POST' && p === '/api/commands/install') {
     const r = installCommands();
     return r.ok ? send(res, 200, r) : send(res, r.link || r.skipped ? 409 : 500, r);
