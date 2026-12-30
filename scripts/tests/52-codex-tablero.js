@@ -17,6 +17,9 @@ module.exports = async (T) => {
     assert.ok(s.settings.codexIgnored && !s.tasks.length, 'con «Claude» se descarta y se avisa');
     await K('PUT', '/api/settings', { provider: 'codex' });
     await K('POST', '/api/registry', { name: 'Product Owner', kind: 'sub', role: 'po' });
+    const conDir = (await K('POST', '/api/tasks', { title: 'Con carpeta', cwd: P })).task;
+    const sinDir = (await K('POST', '/api/tasks', { title: 'Carpeta inventada', cwd: path.join(H, 'no-existe') })).task;
+    assert.ok(conDir.dir && !sinDir.dir, 'la tarea guarda su proyecto solo si la carpeta existe');
     await K('POST', '/api/tasks', { agent: 'proy', title: 'Pendiente solo para Codex' });
     await K('PUT', '/api/settings', { autopilot: true });
     const cc = (o) => K('POST', '/api/hook', { session_id: 'claude1', cwd: P, ...o });

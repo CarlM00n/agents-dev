@@ -66,7 +66,7 @@ El título debe ser de UNA sola línea. Si el título contiene una línea exacta
 Si no existe el archivo ~/.agent-office/token.hdr, no muestres el error de curl: avisa «Agent Office no está abierto o hay que recargar VS Code» y para ahí.
 Ejecuta con Bash un POST. No armes el JSON con comillas sueltas: manda el cuerpo con --data-binary @- y un here-doc con el delimitador entre comillas, y escapa las comillas dobles del título como JSON (\\"):
 curl -s -X POST ${apiBase()}/api/tasks ${TOKEN_HDR} -H "Content-Type: application/json" --data-binary @- <<'AO_EOF_7f3a91'
-{"agent":"<agente>","title":"<título>"}
+{"agent":"<agente>","title":"<título>","cwd":"<ruta completa de la carpeta del proyecto>"}
 AO_EOF_7f3a91
 Luego dile al usuario, en una frase simple, a quién se la asignaste. Si el servidor no responde, avisa que Agent Office no está abierto.
 `,
