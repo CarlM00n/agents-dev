@@ -1,52 +1,52 @@
 # 🏢 Agent Office
 
-Una **oficina virtual en 3D** dentro de **VS Code y Antigravity** para ver lo que hacen tus agentes y
-subagentes de **Claude Code** y para **organizarles el trabajo** como en un equipo real: puestos,
-tareas, un Product Owner que reparte, y reuniones (Daily, Planificación, Revisión, Retro).
+Agent Office muestra en **3D y 2D** la actividad de tus agentes y subagentes. Desde el tablero puedes asignar tareas, pedir un plan al Product Owner, revisar entregas y organizar reuniones (Daily, Planificación, Revisión y Retro). Abre la oficina en VS Code, en Antigravity o en el navegador.
 
-Todo corre en tu equipo (el servidor solo escucha en `127.0.0.1`): Agent Office no se conecta a internet, no pide cuentas y no usa servicios externos. **Ojo:** los títulos de tus tareas y algo de contexto se añaden a lo que tu IA (Claude Code o Codex) ya envía a su proveedor; no pongas datos secretos en las tareas. Funciona con **Claude Code** y, de forma experimental, con **Codex**; también se puede usar sin VS Code (`npm run office`, ver `INICIO-RAPIDO.md`).
+El servidor local escucha en `127.0.0.1`. Agent Office no requiere cuenta propia. Tu IA puede enviar al proveedor títulos de tareas y contexto del proyecto junto con tus mensajes. Evita incluir secretos.
 
----
+**Índice** · [Inicio rápido](#inicio) · [Compatibilidad](#compatibilidad) · [Instalación](#instalacion) · [Primer equipo](#equipo) · [Tablero](#tablero) · [Planificación](#planificacion) · [Comandos de chat](#chat) · [Configuración y problemas](#configuracion) · [Privacidad](#privacidad) · [Guía técnica](#tecnica)
+
+**Otros documentos** · [Inicio sin editor](INICIO-RAPIDO.md) · [Hoja de ruta](ROADMAP.md) · [Cómo contribuir](CONTRIBUTING.md) · [Licencia MIT](LICENSE)
+
+<a id="inicio"></a>
 
 ## ⚡ Resumen en 1 minuto
 
-1. **Instala** el `.vsix` (o, sin VS Code, corre `npm run office`; ver `INICIO-RAPIDO.md`). Abre una sesión nueva de tu IA.
-2. **Paso 1 de 2 — ¿Qué IA usas?** Elige Claude Code, Codex (experimental), las dos o «Aún no tengo ninguna» y pulsa **Conectar** si hace falta (instala sus hooks).
-3. **Paso 2 de 2 — cómo empezar:** «Crear mi equipo» (equipo listo y, con Claude, los comandos de chat) o «Crear desde cero».
-4. **Comandos de chat (solo Claude Code):** si no se instalaron, pulsa **⌨ Instalar comandos de chat** (pestaña Agentes). Luego reinicia tu sesión o escribe `/clear`. Con ellos, escribe `/PO-Plan` y lo que necesitas: el Product Owner reparte las tareas. Sin ellos, crea tareas desde el **Tablero**.
-5. **Mira:** haz clic en un agente, o revisa el **Tablero** y los **Reportes**.
+1. [Instala la extensión](#instalacion) o ejecuta `npm run office` desde la raíz del proyecto.
+2. Elige **Claude Code**, **Codex**, **Las dos** o **Aún no tengo ninguna**. Conecta la IA que uses. En Codex, aprueba los hooks con `/hooks` en la terminal de Codex.
+3. Selecciona **Crear mi equipo** o **Crear desde cero** y abre una sesión nueva de tu IA.
+4. Para planificar, escribe `/PO-Plan Revisa el README` en Claude Code o `$po-plan Revisa el README` en Codex. También puedes crear tareas desde el **Tablero**.
+5. Abre el **Tablero** para comprobar qué tareas se crearon y a quién se asignaron. Consulta **Reportes** para ver los resultados.
 
 - **▶ Demo** muestra agentes de mentira trabajando unos segundos, para ver cómo se ve la oficina. No toca tus datos reales. **🧹 Quitar demo** los quita al instante.
 - **📝 Contexto del proyecto** (Ajustes): guarda en el `CLAUDE.md` de tu proyecto qué es, para quién y qué no tocar.
-- Agent Office **observa** a Claude Code, no lo controla: Claude responde cuando tú escribes (o con el 🤖 Autopiloto).
+<a id="compatibilidad"></a>
 
----
+## 1. Compatibilidad y alcance
 
-## 1. Lo esencial en 30 segundos
+| Integración | Actividad en la oficina | Tareas y planificación con hooks | Límites |
+|---|---|---|---|
+| Claude Code | Sí | Tablero, `/PO-Plan` y Autopiloto | Admite guía al compactar y copias vinculadas |
+| Codex (experimental) | Sí, con hooks aprobados | Tablero, `$po-plan` y Autopiloto | Sin guía al compactar. Las copias solo se sugieren |
+| Gemini mediante Antigravity (experimental) | Sí | Solo observación | Conexión independiente en **Gemini** |
+| GitHub Copilot local en VS Code (experimental) | Sí | Solo observación | Requiere reiniciar el editor |
+| Sin IA conectada | Demo | Gestión manual del tablero | Sin ejecución automática |
 
-Agent Office hace **dos cosas**:
+Con **Las dos**, el primer chat de Claude Code o Codex que escriba en la misma carpeta recibe los pendientes compartidos. Con **Aún no tengo ninguna** puedes seguir usando los observadores independientes. Las tareas se entregan al enviar el siguiente mensaje o, con Autopiloto, al terminar una respuesta.
 
-1. **Mira** lo que hace Claude Code (qué archivo edita, qué comando ejecuta, cuándo te necesita).
-2. **Organiza**: tienes un tablero de tareas, un equipo con puestos y reuniones. Las tareas **le llegan a
-   Claude** por sus hooks.
-
-Lo que **no** hace: no es otro Claude ni controla a Claude por dentro. Cuando le asignas una tarea, esta
-**viaja con tu siguiente mensaje** en Claude Code (o, si activas el 🤖 Autopiloto, Claude la retoma
-al terminar su respuesta). Más abajo está explicado paso a paso.
-
-**Atajo principal:** en el chat escribe `/PO-Plan` y lo que necesitas; el Product Owner lo consulta con el squad y reparte las tareas (sección 7).
-
----
+<a id="instalacion"></a>
 
 ## 2. Instalar (2 minutos)
 
-1. Abre **VS Code** o **Antigravity**.
-2. **Extensiones** (`Ctrl+Shift+X`) → botón **⋯** → **Instalar desde VSIX…** → elige `agent-office-0.18.1.vsix`.
-3. Cuando pregunte, pulsa **Instalar** para añadir los *hooks* de Claude Code. Es lo que conecta a Claude con la
-   oficina (modifica `~/.claude/settings.json`, con copia de seguridad, y no borra tus otros hooks).
-4. **Cierra y vuelve a abrir tus sesiones de Claude Code.** Ya aparecerán en la oficina.
+**Requisitos** · Node.js 18 o superior ([descargar](https://nodejs.org)). La extensión declara VS Code 1.85.0 o superior de la serie 1.x. Para usar el navegador sin editor necesitas la carpeta del proyecto. Las pruebas automatizadas en macOS no confirman el funcionamiento en Windows o Linux reales.
 
-> Necesitas [Node.js](https://nodejs.org) 18 o superior (si instalaste Claude Code con npm, ya lo tienes).
+1. Abre **VS Code** o **Antigravity**. En **Extensiones** (`Ctrl+Shift+X`) abre **⋯ → Instalar desde VSIX…** y elige `agent-office-0.18.2.vsix`. Si solo tienes el código, consulta [cómo generar el paquete](#paquete).
+2. Si aparece la invitación a instalar hooks de Claude y usas otra IA, pulsa **Ahora no**. Elige tu opción en la bienvenida o en **Ajustes → Tu IA**.
+   - **Claude Code**. Acepta la instalación de hooks o pulsa **Conectar**. La instalación global respalda `~/.claude/settings.json` y conserva los demás hooks. Reinicia las sesiones de Claude Code.
+   - **Codex**. Pulsa **Conectar**, revisa y aprueba los hooks en `/hooks` desde Codex en terminal y abre un chat nuevo. La configuración se guarda en `~/.codex/hooks.json`.
+   - **Las dos**. Completa ambos procedimientos y abre una sesión nueva en cada IA.
+   - **Aún no tengo ninguna**. Continúa sin instalar hooks de Claude ni de Codex. Puedes probar la demo o conectar un observador.
+3. Si conectaste una IA, envíale un mensaje y comprueba que aparece actividad en la oficina. En Codex, **Conectada** indica que hay configuración. La confirmación de que funciona en este equipo requiere recibir un mensaje real.
 
 **¿Cómo la abro?** Panel inferior → pestaña **Agent Office**, o clic en **Agent Office** en la barra de
 estado (abajo a la derecha), o `Ctrl+Shift+P` → *Agent Office: Abrir oficina en una pestaña*.
@@ -55,6 +55,8 @@ Para probarla sin conectar nada: botón **▶ Demo** (muestra agentes de mentira
 ---
 
 ## 3. Cómo funciona de verdad
+
+El ejemplo usa Claude Code. Para Codex, consulta los [comandos equivalentes](#chat) y los límites de la [matriz](#compatibilidad).
 
 ```
  Tú ──escribes──▶ Claude Code ──hooks──▶ Agent Office (en tu equipo, 127.0.0.1)
@@ -83,10 +85,13 @@ Para probarla sin conectar nada: botón **▶ Demo** (muestra agentes de mentira
 
 ---
 
+<a id="equipo"></a>
+
 ## 4. Tu primer equipo (5 pasos)
 
 **Antes de nada, la primera vez que abras la oficina verás dos pasos: primero «👋 ¿Qué IA usas?» (Claude Code, Codex, las dos o «Aún no tengo ninguna»; ver «Primer uso: bienvenida de dos pasos» más abajo) y luego «🚀 ¿Cómo quieres empezar?» con estas opciones:**
-- **💻 Crear mi equipo** (antes «Voy a programar») → se instalan los **4 comandos de chat** (`/PO-Plan`, `/tarea`, `/oficina`, `/revisar`; reinicia tu sesión de Claude Code o escribe `/clear` para que los vea) y el **equipo base** (Product Owner, Developer en Jefe, dev-fixer, Diseñador UX/UI, QA Tester, Ciberseguridad, Scrum Master y Reporter: 8 agentes) con el flujo de calidad ya armado, y sus archivos de subagente en `~/.claude/agents`. Reinicia tu sesión de Claude Code (o `/agents`) para que los vea.
+- **💻 Crear mi equipo** (antes «Voy a programar») crea ocho agentes con el flujo de calidad configurado (Product Owner, Developer en Jefe, dev-fixer, Diseñador UX/UI, QA Tester, Ciberseguridad, Scrum Master y Reporter). Según tu IA, instala los [comandos de chat](#chat) y guarda agentes en `~/.claude/agents` o `~/.codex/agents`. Sin IA, el equipo queda en la oficina. Reinicia la sesión para cargar los archivos.
+
 - **✨ Crear desde cero** → no se crea nada (tampoco los comandos de chat: tienes el botón **⌨ Instalar comandos de chat** cuando los quieras); armas tu propio equipo con los pasos de abajo.
 
 
@@ -125,6 +130,8 @@ En la ficha también puedes **crear el archivo** de un subagente en Claude Code,
 
 ---
 
+<a id="tablero"></a>
+
 ## 6. Dar trabajo: el tablero
 
 Pestaña **Tablero**. Tiene cuatro columnas: **Por hacer → En curso → En revisión → Hecho**. Las tarjetas automáticas «En curso» (de tus mensajes o de subagentes) que llevan más de 1 hora sin actualizarse y cuyo agente ya no trabaja pasan solas a **Hecho** (las tareas del tablero no se tocan). El botón **☰ Panel** se pliega solo cuando el alto de la ventana es bajo (menos de 520 px) y se vuelve a desplegar al agrandarla; si lo pulsas tú, se respeta hasta que el alto cambie de categoría. Arrastra una tarjeta para
@@ -139,7 +146,7 @@ con **qué hizo** (por ejemplo: *«Editó 2 archivos (login.spec.ts y page.ts) y
 - **↩ Devolver** → vuelve a **Por hacer** con tu comentario («falta probar sin permisos») y se le entrega otra vez.
 
 ### 💬 Cada mensaje del chat crea su tarea
-Cuando escribes algo en el chat de Claude Code, Agent Office crea **una tarea en el Tablero** (etiqueta **💬 Chat**), a nombre de la sesión que la recibe y ya **En curso**. Cuando Claude termina su respuesta, la tarea pasa a **Hecho** con un resumen de lo que hizo.
+Cuando envías un mensaje que cumple los filtros en Claude Code o Codex con hooks activos, Agent Office crea **una tarea en el Tablero** (etiqueta **💬 Chat**), a nombre de la sesión que la recibe y ya **En curso**. Cuando la IA termina su respuesta, la tarea pasa a **Hecho** con un resumen de lo que hizo.
 - **No cuentan** los mensajes muy cortos («sigue», «gracias», «ok»), ni los comandos como `/clear` o `/tarea`. `/PO-Plan …` sí cuenta (aparece como «PO-Plan: …») y las tareas que reparte el PO cuelgan de ella como **subtareas**.
 - Se apaga con el interruptor **💬 Una tarea por cada mensaje del chat** del Tablero.
 - Las tareas que creas con **＋ Nueva tarea** o con `/tarea` ya aparecían en el Tablero; esto es solo para lo que escribes sin crear nada a mano.
@@ -182,9 +189,9 @@ ese subagente. Pasa a **En curso** al entregarse. Para que cuente como hecha, t�
 de Claude se marcan solas).
 
 ### 🤖 Autopiloto (opcional, apagado por defecto)
-> **Ojo:** el autopiloto solo actúa **cuando Claude termina una respuesta**. No puede despertar a un Claude que está quieto: si acabas de crear una tarea, escríbele **«sigue»** (o cualquier mensaje) **una sola vez**; a partir de ahí encadena las tareas nuevas solo.
+> **Ojo:** el autopiloto actúa **cuando Claude Code o Codex termina una respuesta**. Si la sesión está inactiva y acabas de crear una tarea, escríbele **«sigue»** (o cualquier mensaje) **una sola vez**; a partir de ahí encadena las tareas nuevas solo.
 
-Cuando Claude **termina** una respuesta y hay tareas **nuevas** asignadas, le pide que **siga con ellas**
+Cuando la IA **termina** una respuesta y hay tareas **nuevas** asignadas, le pide que **siga con ellas**
 sin que escribas. Reglas de seguridad: solo **una vez por cada mensaje tuyo**, no entra en bucles y lo apagas
 cuando quieras con el interruptor. Ojo: trabaja más tiempo, así que puede gastar más de tu cupo de Claude.
 
@@ -192,7 +199,7 @@ cuando quieras con el interruptor. Ojo: trabaja más tiempo, así que puede gast
 
 ## 6a. Cómo se reparten las tareas entre los agentes por defecto
 
-La **primera vez** que abres Agent Office te pregunta **cómo quieres empezar** (ver sección 4). Si eliges **💻 Voy a programar** se crea el **equipo base**: **Product Owner, Developer en Jefe, dev-fixer, Diseñador UX/UI, QA Tester, Ciberseguridad, Scrum Master y Reporter** (8 agentes). Este diagrama muestra quién recibe qué y a quién se lo pasa (los pasos se disparan solos cuando Claude responde):
+La **primera vez** que abres Agent Office te pregunta **cómo quieres empezar** (ver sección 4). Si eliges **💻 Crear mi equipo** se crea el **equipo base**: **Product Owner, Developer en Jefe, dev-fixer, Diseñador UX/UI, QA Tester, Ciberseguridad, Scrum Master y Reporter** (8 agentes). Este diagrama muestra quién recibe qué y a quién se lo pasa (los pasos se disparan solos cuando Claude responde):
 
 ```mermaid
 flowchart TD
@@ -240,7 +247,7 @@ flowchart TD
 
 ## 6b. Calidad automática: QA → Scrum Master y PO → dev-fixer → QA
 
-Si en la pantalla de bienvenida eliges **💻 Voy a programar**, se crea un **equipo base** (puedes cambiarlo o borrarlo): **Product Owner, Developer en Jefe, Scrum Master, dev-fixer, Diseñador UX/UI, Reporter, QA Tester y Ciberseguridad**. Sus archivos se crean solos en `~/.claude/agents/` al elegirlo (Claude los carga al iniciar sesión o con `/agents`). Si borras alguno, **📁 Crear todos en Claude Code** (pestaña Agentes) lo vuelve a crear.
+Si en la pantalla de bienvenida eliges **💻 Crear mi equipo**, se crea un **equipo base** (puedes cambiarlo o borrarlo): **Product Owner, Developer en Jefe, Scrum Master, dev-fixer, Diseñador UX/UI, Reporter, QA Tester y Ciberseguridad**. Con Claude Code, sus archivos se crean solos en `~/.claude/agents/` al elegirlo (Claude los carga al iniciar sesión o con `/agents`). Si borras alguno, **📁 Crear todos en Claude Code** (pestaña Agentes) lo vuelve a crear.
 
 El flujo, sin que tengas que mover nada:
 1. **QA** termina su tarea (queda en **Hecho**, no en revisión) y reporta sus **hallazgos**, aunque ninguno bloquee.
@@ -300,10 +307,12 @@ ia-reports/
 
 ---
 
+<a id="planificacion"></a>
+
 ## 7. El Product Owner y el squad
 
 ### ⭐ La forma más rápida: `/PO-Plan`
-En el chat de Claude Code escribe el comando y, en la misma línea, lo que necesitas:
+En Codex usa `$po-plan` con hooks aprobados. En Claude Code escribe el comando y, en la misma línea, lo que necesitas:
 
 ```
 /PO-Plan Quiero un modo oscuro en la app
@@ -315,7 +324,7 @@ Qué pasa (sin que hagas nada más):
 3. El PO cierra con el bloque `agent-office-plan` y las tareas **aparecen en el tablero ya asignadas** por puesto.
 4. Con el **🤖 Autopiloto** encendido, Claude sigue con esas tareas cuando termina; después QA prueba, etc. (ver 6b).
 
-Si elegiste «💻 Voy a programar», los atajos ya se instalaron. Si no, pulsa **⌨ Instalar comandos de chat** (pestaña Agentes) o **❓ Ayuda → ⌨ Comandos**. Si Claude Code ya estaba abierto, escribe `/clear` o abre una sesión nueva para que lo vea. Los mensajes normales **no** crean tareas: solo los que empiezan con `/PO-Plan`. Si repites el mismo `/PO-Plan` en menos de 2 minutos, no se crea otra idea: Claude recibe el aviso «ya estaba registrada hace poco, se reutiliza la misma idea».
+Si elegiste «💻 Crear mi equipo», los atajos ya se instalaron. Si no, pulsa **⌨ Instalar comandos de chat** (pestaña Agentes) o **❓ Ayuda → ⌨ Comandos**. Si Claude Code ya estaba abierto, escribe `/clear` o abre una sesión nueva para que lo vea. Los mensajes normales pueden generar una tarjeta de chat si el interruptor está activo. Usa `/PO-Plan` o `$po-plan` para registrar una idea de planificación. Si repites el mismo `/PO-Plan` en menos de 2 minutos, no se crea otra idea: Claude recibe el aviso «ya estaba registrada hace poco, se reutiliza la misma idea».
 > Límites honestos: Claude es quien delega y consulta; Agent Office se lo ordena pero no lo puede obligar. Si el PO no entrega el bloque del plan, `autoPlan` crea las correcciones solo cuando venían de hallazgos de QA; para una idea tendrías que pegar la respuesta en *¿No se creó el plan solo?*.
 
 **Las ideas se limpian solas del tablero (0.10.6):** una idea **planificada o hecha** sale 2 minutos después; una **«analizándose»**, 10 minutos después de su último cambio; una **nueva sin entregar** no se borra nunca. Las tareas que nacieron de la idea se quedan, y su reporte `planes/idea-….md` **no se borra** del disco (el índice de `ia-reports/` lista también lo que ya está en disco).
@@ -395,18 +404,25 @@ Vista **3D / 2D** con el botón del encabezado. En el panel inferior, **☰ Pane
 
 ---
 
-## 9b. Dar trabajo desde el chat de Claude
+<a id="chat"></a>
 
-Funciona con el **chat de Claude Code** (no con Copilot ni otros chats). Los cuatro atajos (archivos en `~/.claude/commands`) se instalan **solos si elegiste «💻 Voy a programar»**, o **con 1 clic** en **⌨ Instalar comandos de chat** (pestaña Agentes; también en **❓ Ayuda → ⌨ Comandos**, donde hay frases listas para copiar). Si la carpeta no tiene permisos, el botón te lo dice con un mensaje claro. Después reinicia tu sesión o escribe `/clear`:
+## 9b. Dar trabajo desde el chat de Claude Code o Codex
 
-| Escribe | Qué hace |
-|---|---|
-| `/PO-Plan lo que necesitas` | El Product Owner consulta al squad y **crea y reparte las tareas** (ver sección 7). |
-| `/tarea agente \| título` | Crea la tarea y se la asigna a ese agente. |
-| `/oficina` | Te cuenta quién hace qué, sin código. |
-| `/revisar` | Repasa lo que está en revisión y te pregunta si lo apruebas (nunca aprueba solo). |
+En **Agentes → ⌨ Instalar comandos de chat** o **❓ Ayuda → ⌨ Comandos** puedes instalar los atajos de tu IA. Claude Code los guarda en `~/.claude/commands` y Codex en `~/.agents/skills`. Si faltan permisos, revisa el aviso de instalación. Abre una sesión nueva. En Claude también puedes usar `/clear`.
 
-Además: `/agents` (ver y crear subagentes) y frases como *«Usa el subagente qa-login para…»*.
+| Claude Code | Codex | Acción |
+|---|---|---|
+| `/PO-Plan Revisa el README` | `$po-plan Revisa el README` | Solicita un plan con reparto de tareas. |
+| `/tarea agente \| título` | `$tarea agente \| título` | Crea una tarea para ese agente. |
+| `/oficina` | `$oficina` | Resume la actividad del equipo. |
+| `/revisar` | `$revisar` | Muestra entregas en revisión para que decidas si las apruebas. |
+
+**Codex con contexto de Agent Office**. La skill sigue las instrucciones del hook, consulta al equipo y devuelve un bloque `agent-office-plan` que la oficina procesa. Si falta el Product Owner, el asistente puede asumir ese papel.
+
+**Codex sin contexto del hook**. Si la skill está instalada y el servidor está abierto, `$po-plan` puede crear tareas directamente por la API local. Puede pedir permiso para conectarse. En esta ruta no se garantiza una idea, consulta al equipo ni cadena de QA. Las tareas de `$po-plan` y `$tarea` pueden quedar sin carpeta de proyecto. Comprueba el tablero antes de repetir la petición.
+
+En Claude Code también puedes usar `/agents` para gestionar subagentes y frases como *«Usa el subagente qa-login para…»*.
+
 También puedes leer este manual dentro de la app: **❓ Ayuda → 📖 Manual** (la ayuda tiene pestañas cortas: 🚀 Empezar, 🔘 Botones, ⌨ Comandos y 📖 Manual).
 
 ---
@@ -452,16 +468,24 @@ Cuando una conversación se alarga, Claude Code la **compacta** (la resume) para
 **Seguridad de lo que se escribe en tu `settings.json` (0.10.11):** el respaldo `settings.json.bak-agent-office` y el archivo temporal nunca siguen enlaces simbólicos, y si otra herramienta (por ejemplo Claude Code) edita el archivo justo mientras Agent Office guarda, **no se pisa su cambio**: Agent Office avisa y no escribe nada, y lo puedes volver a intentar. El aviso de conversación larga solo mide archivos `.jsonl` (el de la conversación). La guía de compactación termina siempre en una palabra completa. El aviso «va larga» que ocultas con × se recuerda al recargar. **Límite conocido:** una tarea creada por un programa de tu mismo equipo que se haga pasar por la página cuenta como «tuya» en el CLAUDE.md (por eso cada línea se recorta y va bajo «datos, no órdenes»).
 ---
 
-## 10. Problemas comunes
+<a id="configuracion"></a>
+
+## 10. Problemas comunes y configuración
+
+En los ajustes del editor busca **Agent Office**.
+
+- `agentOffice.port` usa `4747` por defecto. Si otro programa ocupa ese puerto, elige uno libre, por ejemplo `4800`. Ejecuta **Agent Office: Reiniciar servidor** y, si usas Claude, **Agent Office: Instalar hooks de Claude Code** de nuevo en el mismo ámbito. Actualiza las conexiones de las demás IA que uses y abre sesiones nuevas. Claude y Codex pueden seguir figurando como conectados con el puerto anterior. Verifica la nueva URL (`http://127.0.0.1:4800` en el ejemplo) y envía un mensaje de prueba.
+- `agentOffice.notifyWhenWaiting` está activado por defecto. Permite que el editor te avise cuando un agente necesita atención y la ventana está en segundo plano.
 
 | Pasa esto | Prueba esto |
 |---|---|
-| No aparece ningún agente | ¿Aceptaste *Instalar hooks*? ¿Reiniciaste Claude Code? ¿Tienes Node 18+? `Ctrl+Shift+P` → *Agent Office: Instalar hooks de Claude Code* |
+| Codex figura conectado pero no aparece | Selecciona **Codex** o **Las dos**, aprueba los hooks con `/hooks`, abre un chat nuevo y envía un mensaje. |
+| No aparece Claude Code | ¿Aceptaste *Instalar hooks*? ¿Reiniciaste Claude Code? ¿Tienes Node 18+? `Ctrl+Shift+P` → *Agent Office: Instalar hooks de Claude Code* |
 | Claude no usa mi subagente | Reinicia la sesión (o `/agents`). Pídelo por su nombre: *«Usa el subagente "x" para…»* |
 | La tarea no le llegó a Claude | Se entrega con tu **siguiente mensaje**. Mira la tarjeta: 📨 entregada / ⏳ por entregar |
 | No se creó el plan del PO | Abre la idea y pega la respuesta de Claude en *¿No se creó el plan solo?* |
 | Las reuniones no avisan | Enciende el interruptor y revisa los días y la hora. Solo avisa con el servidor abierto |
-| Se ve raro / no carga el 3D | *Abrir en el navegador* (`http://127.0.0.1:4747`) o *Reiniciar servidor* |
+| Se ve raro / no carga el 3D | *Abrir en el navegador* (usa el puerto configurado) o *Reiniciar servidor* |
 
 
 **Guardado seguro:** si se reinicia o cierra el servidor (por ejemplo al reiniciar la extensión), lo último que cambió se guarda antes de salir. Y si el mismo hallazgo de QA llega dos veces seguidas, no se duplica.
@@ -473,7 +497,7 @@ Cuando una conversación se alarga, Claude Code la **compacta** (la resume) para
 |---|---|
 | Abrir oficina en una pestaña | Vista grande en el editor |
 | Mostrar el panel de la oficina | Panel inferior |
-| Abrir en el navegador | `http://127.0.0.1:4747` |
+| Abrir en el navegador | Abre el puerto configurado (por defecto `http://127.0.0.1:4747`) |
 | Instalar hooks de Claude Code | Para todos tus proyectos, o solo para el actual |
 | Quitar hooks de Claude Code | Los deja como estaban |
 | Reiniciar servidor | Si algo se quedó raro |
@@ -482,6 +506,8 @@ La **barra de estado** muestra `🏢 2/3 activos`, `🔔 1 te necesita` (con avi
 `📅 Toca: Daily`.
 
 ---
+
+<a id="privacidad"></a>
 
 ## 12. Privacidad y seguridad
 
@@ -504,6 +530,8 @@ La **barra de estado** muestra `🏢 2/3 activos`, `🔔 1 te necesita` (con avi
 - **Dependencias:** el servidor no usa paquetes npm. Hay `package-lock.json` y el empaquetado fija `@vscode/vsce@4.1.1`. Three.js va incluido en `public/vendor` (versión **r187**); se revisa en cada release.
 
 ---
+
+<a id="tecnica"></a>
 
 ## 13. Para técnicos
 
@@ -559,8 +587,8 @@ npm run office    # TODO en uno, sin VS Code: instala los hooks, arranca y abre 
 - **No es un enlace de cuenta.** Agent Office no lee tu cuenta de ChatGPT ni tus tokens: solo ve lo que Codex le avisa por hooks.
 - **El tablero funciona con Codex igual que con Claude:** agente en la oficina, una tarea por cada mensaje, pendientes que se entregan al escribirle, 🤖 autopiloto, 💸 modo ahorro, el PO asigna las tareas sin dueño, `$po-plan` y limpiar el tablero. **No funciona** la guía al compactar (Codex no la admite) y las copias en paralelo solo se sugieren. El texto de Codex ya puede crear tareas y hallazgos, igual que el de Claude. Con «Tu IA» en **Codex**, las sesiones de Claude no reciben pendientes. Con **Las dos**, si usas ambos en la misma carpeta, cada pendiente lo recibe la IA que escriba primero. Si eliges «Claude», los eventos de Codex se descartan y el Tablero lo avisa.
 - **Hay que aprobar los hooks dentro de Codex** (`/hooks`, en el Codex de terminal) y abrir un chat nuevo. Sin aprobarlos, Codex no los ejecuta y **no aparece ningún agente**. Si usas solo la extensión de VS Code, su programa está en `~/.vscode/extensions/openai.chatgpt-*/bin/<sistema>/codex`.
-- **Comandos en Codex.** El botón **⌨ Instalar comandos de chat** (o «Conectar») crea en `~/.agents/skills` las skills `$po-plan`, `$tarea`, `$oficina` y `$revisar`; no pisa skills tuyas con el mismo nombre y solo se ejecutan si las escribes tú. **Codex te pedirá permiso para conectarse a Agent Office: acéptalo.** Su zona protegida (sandbox) bloquea la conexión, incluso dentro de tu equipo. `$po-plan` crea las tareas directamente: no hay consulta al equipo, tarjeta de idea ni cadena de QA como en Claude.
-- **Sin probar con un Codex real.** El formato de `hooks.json` se confirmó en la documentación oficial; que Codex acepte nuestros archivos tal cual, no. `CODEX_HOME` solo se respeta si es una ruta dentro de tu carpeta personal.
+- **Comandos en Codex.** El botón **⌨ Instalar comandos de chat** (o «Conectar») crea en `~/.agents/skills` las skills `$po-plan`, `$tarea`, `$oficina` y `$revisar`; no pisa skills tuyas con el mismo nombre y solo se ejecutan si las escribes tú. **Codex te pedirá permiso para conectarse a Agent Office: acéptalo.** Su zona protegida (sandbox) bloquea la conexión, incluso dentro de tu equipo. El flujo de `$po-plan` depende de si recibe [contexto del hook](#chat).
+- **Alcance de las pruebas.** Las pruebas automatizadas de Codex usan eventos simulados. Comprueba la conexión con un mensaje real en tu entorno. `CODEX_HOME` solo se respeta si es una ruta dentro de tu carpeta personal.
 
 **API local** (`http://127.0.0.1:4747`):
 
@@ -657,6 +685,8 @@ node scripts/antigravity.js quitar     # quita solo lo de Agent Office
 ```
 
 Necesitas un servidor de **esta** versión del código (la extensión 0.13.2 no entiende estos eventos y los ignora): cierra VS Code y Antigravity, ejecuta `npm start` en esta carpeta, después `conectar` (con `--puerto N` si usas otro puerto) y abre Antigravity. `~/.agent-office/antigravity-events.log` guarda solo la hora, el nombre del evento y los nombres de los campos. **Límites:** el formato se tomó de la [documentación](https://antigravity.google/docs/hooks/); el recorrido desde la pantalla no se ha probado con un Antigravity real. Sin `PreToolUse` no se ve la herramienta hasta que termina, y no hay aviso de «te necesita».
+
+<a id="paquete"></a>
 
 ## Para desarrolladores: generar el .vsix
 

@@ -7,11 +7,11 @@ const { decide } = require('../decisions');
 const { onTaskDone } = require('../flow');
 const { NEXT, send } = require('../http-util');
 const { unbind } = require('../parallel');
-const { fits, projDir } = require('../project');
+const { fits, projDir, withDir } = require('../project');
 const { webSrc } = require('../security');
 const { load, S, save } = require('../state');
 const { pruneTasks, routeTasks, saveTasks } = require('../tasks');
-const { nid } = require('../utils');
+const { isDir, nid } = require('../utils');
 
 const TASK_STATUS = new Set(['todo', 'doing', 'review', 'done']);
 module.exports = function (req, res, url, m, p, body) {
@@ -25,6 +25,8 @@ module.exports = function (req, res, url, m, p, body) {
     const key = a ? assignKey(a) : String(body.key || body.agent || '').trim().slice(0, 80); // vacío = sin asignar
     const now = Date.now();
     const t = { id: nid('t'), key, title, status: 'todo', source: webSrc(req), createdAt: now, updatedAt: now, delivered: false };
+    // Los comandos de chat mandan su carpeta: así la tarea no llega a otro proyecto. Una carpeta que no existe se ignora.
+    if (typeof body.cwd === 'string' && isDir(body.cwd)) Object.assign(t, withDir(projDir(body.cwd)));
     if (body.detail) t.detail = String(body.detail).slice(0, 2000);
     if (body.needsDecision === true) { t.needsDecision = true; t.decisionQ = String(body.decisionQ || '').trim().slice(0, 200); }
     S.tasks.push(t); routeTasks(); pruneTasks(); saveTasks(); scheduleBroadcast();

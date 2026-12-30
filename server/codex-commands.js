@@ -26,7 +26,7 @@ Si no existe el archivo ${hdr}, di que falta (hay que abrir Agent Office una vez
     tarea: skill('tarea', 'crear una tarea para un agente (uso: $tarea agente | título)', `Crea una tarea en Agent Office con el texto que acompaña a $tarea. El formato es "agente | título"; si falta el agente, queda sin asignar. El título es de una sola línea.
 ${net}
 ${how}
-Cuerpo: {"agent":"<agente>","title":"<título>"}
+Cuerpo: {"agent":"<agente>","title":"<título>","cwd":"<ruta completa de la carpeta del proyecto>"}
 ${send('POST', `${api}/api/tasks`)}
 Luego di en una frase simple a quién se la asignaste.
 `),
@@ -37,7 +37,7 @@ Si en este mensaje ya recibiste «Contexto de Agent Office», sigue ESAS instruc
 2. Divide el objetivo en 2 a 6 tareas claras, cada una para quien corresponda por puesto. Funcionalidades: Developer en Jefe. Correcciones: dev-fixer. Pruebas: QA.
 3. Crea cada tarea (agent = slug).
 ${how}
-Cuerpo: {"agent":"<slug>","title":"<título de una línea>"}
+Cuerpo: {"agent":"<slug>","title":"<título de una línea>","cwd":"<ruta completa de la carpeta del proyecto>"}
 ${send('POST', `${api}/api/tasks`)}
 4. Resume en palabras simples qué creaste y los escenarios a probar. No empieces a implementar.
 `),
